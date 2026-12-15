@@ -24,7 +24,15 @@ HADITH = {
     "tirmidhi": ("eng-tirmidhi", "Jami at-Tirmidhi", "Imam at-Tirmidhi"),
     "nasai": ("eng-nasai", "Sunan an-Nasa'i", "Imam an-Nasa'i"),
     "ibnmajah": ("eng-ibnmajah", "Sunan Ibn Majah", "Imam Ibn Majah"),
+    "malik": ("eng-malik", "Muwatta Malik", "Imam Malik"),
+    "nawawi": ("eng-nawawi", "Forty Hadith of an-Nawawi", "Imam an-Nawawi"),
+    "qudsi": ("eng-qudsi", "Forty Hadith Qudsi", ""),
 }
+# The dataset leaves per-hadith grades empty for the two Sahihs; Sunni scholarship grades the
+# collections as a whole, so a collection-level grade is attached instead of none.
+COLLECTION_GRADE = {"bukhari": "Sahih (collection)", "muslim": "Sahih (collection)"}
+HADITH_SOURCE = "fawazahmed0/hadith-api"
+QURAN_SOURCE = "fawazahmed0/quran-api"
 SOURCES = ["quran", *HADITH]
 
 
@@ -48,7 +56,9 @@ def pull(name: str, dest: Path) -> list[Path]:
                  f"quran-{QURAN_EDITION}.json": (QURAN_BASES, f"editions/{QURAN_EDITION}.min.json")}
     elif name in HADITH:
         ed = HADITH[name][0]
-        files = {f"hadith-{ed}.json": (HADITH_BASES, f"editions/{ed}.min.json")}
+        ara = "ara-" + ed.split("-", 1)[1]
+        files = {f"hadith-{ed}.json": (HADITH_BASES, f"editions/{ed}.min.json"),
+                 f"hadith-{ara}.json": (HADITH_BASES, f"editions/{ara}.min.json")}
     else:
         raise ValueError(f"unknown source {name!r}; choose from {', '.join(SOURCES)}")
     out = []
@@ -73,8 +83,17 @@ def quran_chapters(info: dict, edition: dict) -> Iterator[Chapter]:
                       author="", chapter_id=f"{s:03d}", chapter_title=title, blocks=blocks, kind="quran")
 
 
-def hadith_chapters(name: str, data: dict) -> Iterator[Chapter]:
+def _grades(name: str, h: dict) -> list[dict]:
+    g = [x for x in h.get("grades", []) if x.get("grade")]
+    if not g and name in COLLECTION_GRADE:
+        g = [{"name": "Collection", "grade": COLLECTION_GRADE[name]}]
+    return g
+
+
+def hadith_chapters(name: str, data: dict, arabic: dict | None = None) -> Iterator[Chapter]:
+    """English hadith by section. `arabic` is the matching ara- edition, joined on hadithnumber."""
     _, title, author = HADITH[name]
+    ar = {h["hadithnumber"]: (h.get("text") or "").strip() for h in (arabic or {}).get("hadiths", [])}
     meta = data.get("metadata", {})
     sections = meta.get("sections") or meta.get("section") or {}
     details = meta.get("section_details") or meta.get("section_detail") or {}
@@ -83,7 +102,7 @@ def hadith_chapters(name: str, data: dict) -> Iterator[Chapter]:
         d = details.get(key) or {}
         lo, hi = d.get("hadithnumber_first", 0), d.get("hadithnumber_last", -1)
         blocks = [Block(t="hadith", text=h["text"].strip(), index=i, ref=_num(h["hadithnumber"]),
-                        grades=[g for g in h.get("grades", []) if g.get("grade")])
+                        grades=_grades(name, h), arabic=ar.get(h["hadithnumber"]) or None)
                   for i, h in enumerate(x for x in hadiths if lo <= x["hadithnumber"] <= hi)]
         if blocks and (sec_title or "").strip():
             yield Chapter(book_id=name, book_title=title, author=author, chapter_id=f"{int(key):03d}",
@@ -103,8 +122,10 @@ def read_sources(src_dir: Path) -> Iterator[Chapter]:
         yield from quran_chapters(info, json.loads(ed_p.read_text(encoding="utf-8")))
     for name, (ed, _, _) in HADITH.items():
         p = src_dir / f"hadith-{ed}.json"
+        ara_p = src_dir / f"hadith-ara-{ed.split('-', 1)[1]}.json"
         if p.exists():
-            yield from hadith_chapters(name, json.loads(p.read_text(encoding="utf-8")))
+            ara = json.loads(ara_p.read_text(encoding="utf-8")) if ara_p.exists() else None
+            yield from hadith_chapters(name, json.loads(p.read_text(encoding="utf-8")), ara)
 
 
 def citation(meta: dict) -> str:

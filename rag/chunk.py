@@ -37,6 +37,12 @@ class Chunk:
     page_end: int | None
     refs: str = ""                   # "2:153-157" or "6470"
     grades: str = ""
+    # v2 schema (PRD "Content expansion"): provenance and filters for the router
+    arabic: str = ""                 # Arabic matn (hadith) when the source has it
+    source: str = ""                 # dataset or "library"
+    edition: str = ""                # e.g. eng-bukhari
+    lang: str = "en"
+    madhhab: str = ""                # hanafi | maliki | shafii | hanbali | "" (not school-specific)
 
     @property
     def n_tokens(self) -> int:
@@ -147,5 +153,16 @@ def chunk_chapter(ch: Chapter) -> list[Chunk]:
             book_title=ch.book_title, author=ch.author, chapter_id=ch.chapter_id,
             chapter_title=ch.chapter_title, kind=ch.kind, block_start=b0, block_end=b1,
             page_start=min(pages) if pages else None, page_end=max(pages) if pages else None,
-            refs=refs, grades=grades))
+            refs=refs, grades=grades,
+            arabic="\n".join(u.arabic for u in g if u.arabic) if ch.kind == "hadith" else "",
+            **_provenance(ch)))
     return chunks
+
+
+def _provenance(ch: Chapter) -> dict:
+    from ingest.sources import HADITH, HADITH_SOURCE, QURAN_EDITION, QURAN_SOURCE
+    if ch.kind == "quran":
+        return {"source": QURAN_SOURCE, "edition": QURAN_EDITION}
+    if ch.kind == "hadith":
+        return {"source": HADITH_SOURCE, "edition": HADITH.get(ch.book_id, ("",))[0]}
+    return {"source": "library", "edition": ch.book_id}

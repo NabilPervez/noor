@@ -42,3 +42,25 @@ def test_keyword_normalization():
     assert stem("loving") == stem("love") == stem("loves")
     assert stem("intentions") == stem("intention")
     assert stem("kindness") == "kindness"
+
+
+def test_everyday_set_shape():
+    from collections import Counter
+    from evals.run import SETS
+    qs = load_golden(SETS["everyday"])
+    cats = Counter(q["cat"] for q in qs)
+    assert cats["dua"] == 50 and cats["worship"] == 50 and cats["quran"] == 40
+    assert cats["hadith"] == 30 and cats["general"] == 30
+    assert cats["refuse-ruling"] + cats["refuse-out"] == 30
+    assert all(not q["answerable"] for q in qs if q["cat"].startswith("refuse"))
+    assert len({q["id"] for q in qs}) == len(qs) == 230
+
+
+def test_summarize_ignores_unlabelled_rows_for_hit_rate():
+    rows = [{"answerable": True, "hit": None, "refused": False, "grounded": True, "cited_expected": None,
+             "latency_ms": 100, "cost_usd": 0.0, "tokens_in": 10},
+            {"answerable": True, "hit": True, "refused": False, "grounded": False, "cited_expected": True,
+             "latency_ms": 100, "cost_usd": 0.0, "tokens_in": 10}]
+    s = summarize(rows)
+    assert s["hit_rate"] == 1.0 and s["grounded_rate"] == 0.5
+    assert s["refusal_rate_unanswerable"] is None and s["cited_expected_rate"] == 1.0

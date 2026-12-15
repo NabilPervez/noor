@@ -124,6 +124,11 @@ function Drawer({ cite, onClose }) {
         <button onClick={onClose} className="font-ui text-parchment/60 hover:text-gold-300" aria-label="Close">✕</button>
       </header>
       <div className="flex-1 overflow-y-auto p-6 font-body text-lg leading-relaxed text-parchment/90 whitespace-pre-wrap">
+        {cite.arabic && (
+          <p dir="rtl" lang="ar" className="mb-5 border-b border-gold-600/20 pb-5 text-right font-serif text-2xl leading-loose text-gold-200">
+            {cite.arabic}
+          </p>
+        )}
         {err ? <span className="text-red-300">{err}</span> : chunk ? chunk.text.replace(/^(## |> )/gm, "") : "Loading…"}
       </div>
       <footer className="border-t border-gold-600/20 p-3 font-ui text-[0.7rem] text-parchment/40">{cite.id}</footer>

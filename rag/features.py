@@ -205,4 +205,5 @@ def citation_json(n: int, h: Hit, book_reader_url: str | None = None) -> dict:
     m = h.meta
     return {"n": n, "id": h.id, "label": citation(m), "kind": m.get("kind"), "similarity": round(h.similarity, 3),
             "confidence": confidence(h.similarity), "grades": m.get("grades") or None,
-            "grade_flag": grade_flag(m.get("grades")), "book_reader_url": book_reader_link(m, book_reader_url)}
+            "grade_flag": grade_flag(m.get("grades")), "arabic": m.get("arabic") or None,
+            "book_reader_url": book_reader_link(m, book_reader_url)}

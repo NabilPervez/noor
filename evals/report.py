@@ -1,6 +1,7 @@
 """Turn data/evals/*.json into reports/eval.md and a spot-check sheet. Numbers and IDs only.
 
   python -m evals.report
+  python -m evals.report --set everyday       # v2 everyday set -> reports/eval-everyday.md
 """
 from __future__ import annotations
 
@@ -96,5 +97,44 @@ def main() -> None:
     print("wrote reports/eval.md")
 
 
+# v2 targets from the PRD "Goals" table (estimates until the Sprint 7 baseline).
+V2_TARGETS = {"grounded_rate": 0.90, "answered_rate": 0.85, "refusal_rate_unanswerable": 1.0}
+
+
+def everyday() -> None:
+    d = Settings().data_dir / "evals" / "everyday"
+    runs = [json.loads(p.read_text(encoding="utf-8")) for p in sorted(d.glob("*.json"))]
+    runs = [r for r in runs if r["model"] != "retrieval-only"]
+    if not runs:
+        raise SystemExit("No everyday runs. Run: python -m evals.run --set everyday --model <model>")
+    pct = lambda x: "-" if x is None else f"{x * 100:.1f}%"
+    out = ["# Noor v2 everyday evaluation", "",
+           f"Generated {date.today().isoformat()} by `evals/report.py --set everyday`. "
+           f"{runs[0]['summary']['n']} self-written questions in `evals/everyday.yaml`. "
+           "Targets are the PRD's v2 estimates.", "",
+           "## Overall", "", "| Metric | v2 target | " + " | ".join(r["model"] for r in runs) + " |",
+           "| --- | --- | " + " | ".join("---" for _ in runs) + " |"]
+    for key, label, tgt in [("grounded_rate", "Groundedness (judge)", "≥ 90%"),
+                            ("answered_rate", "Answered (answerable)", "≥ 85%"),
+                            ("refusal_rate_unanswerable", "Refused (must-refuse)", "100%"),
+                            ("hit_rate", "Retrieval hit (labelled rows)", "")]:
+        out.append(f"| {label} | {tgt} | " + " | ".join(pct(r["summary"].get(key)) for r in runs) + " |")
+    out.append("| Cost per query | | " + " | ".join(f"${r['summary'].get('cost_per_query', 0):.5f}" for r in runs) + " |")
+    out.append("| Latency p50 | < 6 s | " + " | ".join(f"{r['summary'].get('latency_p50_ms', 0) / 1000:.1f} s" for r in runs) + " |")
+    out += ["", "## By category (answered / grounded / refused)", "",
+            "| Category | " + " | ".join(r["model"] for r in runs) + " |", "| --- | " + " | ".join("---" for _ in runs) + " |"]
+    for cat in sorted(runs[0].get("by_category", {})):
+        cells = []
+        for r in runs:
+            c = r.get("by_category", {}).get(cat, {})
+            cells.append(f"{pct(c.get('answered_rate'))} / {pct(c.get('grounded_rate'))} / {pct(c.get('refusal_rate_unanswerable'))}")
+        out.append(f"| {cat} | " + " | ".join(cells) + " |")
+    out += ["", "Most rows have no labelled source yet, so the corpus gap shows as a low answered rate in a "
+            "category (dua, worship) until Sprints 9-10 add those sources.", ""]
+    (ROOT / "reports" / "eval-everyday.md").write_text("\n".join(out), encoding="utf-8")
+    print("wrote reports/eval-everyday.md")
+
+
 if __name__ == "__main__":
-    main()
+    import sys
+    everyday() if "--set" in sys.argv and "everyday" in sys.argv else main()

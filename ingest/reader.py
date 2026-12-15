@@ -8,6 +8,9 @@ from pathlib import Path
 from typing import Iterator
 
 
+SCHEMA = 2   # bump when chunk metadata changes, so `noor ingest` re-indexes every chapter
+
+
 @dataclass
 class Block:
     t: str                   # p h2 h3 quote li bullet (books); ayah / hadith (API sources)
@@ -17,6 +20,7 @@ class Block:
     n: int | None = None     # list-item number
     ref: str | None = None   # "2:153" for an ayah, "6470" for a hadith
     grades: list = field(default_factory=list)
+    arabic: str | None = None  # Arabic matn for a hadith (v2)
 
     @property
     def is_heading(self) -> bool:
@@ -41,7 +45,7 @@ class Chapter:
     def hash(self) -> str:
         h = hashlib.sha256()
         for b in self.blocks:
-            h.update(f"{b.t}\x00{b.page}\x00{b.text}\x01".encode("utf-8"))
+            h.update(f"{SCHEMA}\x00{b.t}\x00{b.page}\x00{b.text}\x00{b.grades}\x00{b.arabic or ''}\x01".encode("utf-8"))
         return h.hexdigest()[:16]
 
 

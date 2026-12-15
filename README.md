@@ -9,6 +9,12 @@ sentence, and says *"Not found in your library"* instead of guessing.
 
 *The demo runs on the self-written sample book in `samples/`. No real book text is in this repository.*
 
+## v2 in progress
+
+Noor v2 adds graded hadith from 10 collections with the Arabic text, and a 230-question everyday
+evaluation set (duas, worship, Quran topics, hadith, and 30 questions it must refuse). Tafsir, duas,
+worship how-tos and a phone PWA come next. See the end of [`SPRINTS.md`](SPRINTS.md).
+
 ## Why this exists
 
 It replaces a no-code (n8n) prototype that worked but couldn't be inspected. This version is built to

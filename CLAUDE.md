@@ -34,6 +34,7 @@ sh scripts/safe_push.sh sprint-N "msg"               # gate + push + tag (never 
 uvicorn api.main:app --host 127.0.0.1 --port 8000    # API (local only: it serves passage text)
 npm --prefix web install && npm --prefix web run dev # UI at http://127.0.0.1:5317
 python -m evals.run --model <m> && python -m evals.report
+python -m evals.run --set everyday --model <m> && python -m evals.report --set everyday   # v2
 ```
 
 ## Layout
@@ -52,6 +53,13 @@ python -m evals.run --model <m> && python -m evals.report
 `<lib>/<book-id>/book.json` (title, author, toc) and `<lib>/<book-id>/<NNN-chapter>.json` =
 `{id, title, blocks: [{t, text, page?, n?}]}`. `t` is one of `p h2 h3 quote li bullet`.
 The real library is at `D:\Code\book-reader\public\library`. Set it with `NOOR_LIBRARY` in `.env`.
+
+## v2 (Dec 2026)
+
+v2 expands Noor toward a Qaf-style daily companion; plan and status at the end of `SPRINTS.md`.
+Chunk metadata schema v2 (`ingest/reader.py: SCHEMA`) adds `arabic, source, edition, lang, madhhab`.
+Bump `SCHEMA` whenever chunk metadata changes. Sunni sources only; no default madhhab.
+Never invent a hadith grade: only the dataset's grades, or the collection grade for Bukhari and Muslim.
 
 ## Guardrails
 

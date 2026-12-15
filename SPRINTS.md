@@ -215,3 +215,36 @@ Ordered by priority. Each feature has its own test, and each must not break the 
 
 "Eval is still GO": the Sprint 3 eval was NO-GO before Sprint 6 (groundedness). Sprint 6 changed only retrieval
 (query expansion), and the retrieval-only golden run shows no regression (86.5% → 86.5%).
+
+---
+
+# Noor v2 — Qaf-style expansion (PRD: Claude doc "Noor v2 PRD: Qaf-style knowledge expansion", 2026-12-14)
+
+Goal: answer the everyday questions a Qaf-style assistant answers (duas, worship how-to, Quran topics,
+graded hadith), still cited and refusing when unsupported. Decisions: personal use only; API on the home
+PC reached over Tailscale; Sunni sources, no default madhhab (show the four schools; F7 lets one lead).
+
+| Sprint | Scope | Definition of Done | Status |
+| --- | --- | --- | --- |
+| 7 · Baseline | 230-question everyday set; `--set everyday` in the runner and report; Claude vs local run | Set exists and is tested; **Claude run recorded in `reports/eval-everyday.md`**; model decision in the Change Log | [~] set + runner done; the Claude run needs `ANTHROPIC_API_KEY` on the PC |
+| 8 · Schema + hadith | Metadata v2 (`arabic, source, edition, lang, madhhab`); Muwatta, Nawawi 40, Qudsi 40; Arabic matn; collection grade for the two Sahihs | Every hadith citation shows a grade; Arabic shown in the drawer; schema bump re-indexes; tests pass | [x] code + 9 tests; re-pull and re-ingest on the PC |
+| 9 · Quran + tafsir | Tafsir ingest; Quran topic index (F4) | 40 Quran-topic evals ≥ 90% grounded | [ ] |
+| 10 · Duas + worship | Hisnul Muslim; worship primers; router (F1), dua finder (F2), how-to (F3), scholar handoff (F8) | Dua + worship evals at target; every must-refuse row handled | [ ] |
+| 11 · Arabic + madhhab | Arabic in/out (F6); madhhab setting (F7) | 20 Arabic evals pass; setting changes the lead answer | [ ] |
+| 12 · Phone PWA | PWA shell, history (F9), install (F10), 375/1280 px | Installs on the S26 Ultra over Tailscale; full set meets every PRD target | [ ] |
+
+**Sprint 8 notes (2026-12-14).** Checked against the live dataset: Sahih Muslim 15,971 chunks, Arabic matched
+on 14,327 (90%); spot-checked hadith 100 and 2564, and the Arabic and English agree. Nawawi: 42 chunks, Arabic on 31 (the English
+splits some hadith). The dataset has no per-hadith grades for Bukhari or Muslim, so they carry
+"Collection: Sahih (collection)"; any real per-hadith grade wins. `SCHEMA = 2` in `ingest/reader.py`
+changes every chapter hash, so the next `noor ingest` re-embeds all source chapters (expect a long run).
+
+**On the PC, to finish Sprints 7-8:**
+```
+noor sources pull quran,bukhari,muslim,abudawud,tirmidhi,nasai,ibnmajah,malik,nawawi,qudsi
+noor ingest
+python -m evals.run --set everyday --model claude-haiku --judge claude-sonnet
+python -m evals.run --set everyday --model ollama:qwen2.5:7b --judge claude-sonnet
+python -m evals.report --set everyday
+python scripts/leak_check.py && sh scripts/safe_push.sh sprint-8 "v2: graded hadith, Arabic, everyday eval set"
+```
