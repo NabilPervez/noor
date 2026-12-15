@@ -41,3 +41,22 @@ class Settings:
     @property
     def sources_dir(self) -> Path:
         return self.data_dir / "sources"
+
+
+MADHHABS = ("hanafi", "maliki", "shafii", "hanbali")
+
+
+def book_madhhab(book_id: str) -> str:
+    """F7: tag library books that follow one school, from NOOR_BOOK_MADHHAB="book-id:hanafi,other-book:shafii".
+    Untagged books (and the Quran, hadith, tafsir and duas) are not school-specific."""
+    for pair in _list("NOOR_BOOK_MADHHAB", ""):
+        bid, _, school = pair.partition(":")
+        if bid.strip() == book_id and school.strip().lower() in MADHHABS:
+            return school.strip().lower()
+    return ""
+
+
+def default_madhhab() -> str:
+    """No default (Sunni sources, four schools shown). NOOR_MADHHAB=hanafi lets one school lead."""
+    m = os.environ.get("NOOR_MADHHAB", "").strip().lower()
+    return m if m in MADHHABS else ""

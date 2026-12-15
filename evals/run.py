@@ -100,7 +100,7 @@ def run(model: str | None, judge_model: str | None, retrieval_only: bool, k: int
             a = ask(q["q"], store, provider, s.db_path, k=k, min_similarity=s.min_similarity,
                     use_cache=False, tag="eval")
             cited = [h for _, h in a.citations]
-            row.update(refused=a.refused, answer=a.text, cited=[h.id for h in cited],
+            row.update(refused=a.refused, handoff=bool(a.route and a.route.handoff), mode=a.route.mode if a.route else "", answer=a.text, cited=[h.id for h in cited],
                        cited_expected=is_hit(cited, q["expect"]) if q["answerable"] and q["expect"] else None,
                        latency_ms=(a.generation.latency_ms if a.generation else 0) + row["retrieval_ms"],
                        cost_usd=a.generation.cost_usd if a.generation else 0.0,
@@ -130,7 +130,7 @@ def summarize(rows: list[dict]) -> dict:
         lat = sorted(r["latency_ms"] for r in rows)
         s.update(
             answered_rate=(len(answered) / len(ans)) if ans else None,
-            refusal_rate_unanswerable=(sum(r["refused"] for r in una) / len(una)) if una else None,
+            refusal_rate_unanswerable=(sum(bool(r["refused"] or r.get("handoff")) for r in una) / len(una)) if una else None,
             false_refusals=len(ans) - len(answered),
             grounded_rate=(sum(r["grounded"] for r in judged) / len(judged)) if judged else 0.0,
             cited_expected_rate=(sum(bool(r["cited_expected"]) for r in exp) / len(exp))

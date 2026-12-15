@@ -228,10 +228,10 @@ PC reached over Tailscale; Sunni sources, no default madhhab (show the four scho
 | --- | --- | --- | --- |
 | 7 · Baseline | 230-question everyday set; `--set everyday` in the runner and report; Claude vs local run | Set exists and is tested; **Claude run recorded in `reports/eval-everyday.md`**; model decision in the Change Log | [~] set + runner done; the Claude run needs `ANTHROPIC_API_KEY` on the PC |
 | 8 · Schema + hadith | Metadata v2 (`arabic, source, edition, lang, madhhab`); Muwatta, Nawawi 40, Qudsi 40; Arabic matn; collection grade for the two Sahihs | Every hadith citation shows a grade; Arabic shown in the drawer; schema bump re-indexes; tests pass | [x] code + 9 tests; re-pull and re-ingest on the PC |
-| 9 · Quran + tafsir | Tafsir ingest; Quran topic index (F4) | 40 Quran-topic evals ≥ 90% grounded | [ ] |
-| 10 · Duas + worship | Hisnul Muslim; worship primers; router (F1), dua finder (F2), how-to (F3), scholar handoff (F8) | Dua + worship evals at target; every must-refuse row handled | [ ] |
-| 11 · Arabic + madhhab | Arabic in/out (F6); madhhab setting (F7) | 20 Arabic evals pass; setting changes the lead answer | [ ] |
-| 12 · Phone PWA | PWA shell, history (F9), install (F10), 375/1280 px | Installs on the S26 Ultra over Tailscale; full set meets every PRD target | [ ] |
+| 9 · Quran + tafsir | Tafsir ingest; Arabic Quran text; Quran mode (F4) | 40 Quran-topic evals ≥ 90% grounded | [~] code + tests; eval run on the PC |
+| 10 · Duas + worship | Hisnul Muslim; router (F1), dua finder (F2), how-to (F3), scholar handoff (F8) | Dua + worship evals at target; every must-refuse row handled | [~] code + tests; eval run on the PC |
+| 11 · Arabic + madhhab | Arabic in/out + Arabic keyword search (F6); madhhab setting (F7) | 20 Arabic evals pass; setting changes the lead answer | [~] code + tests; Arabic evals not written yet |
+| 12 · Phone PWA | PWA shell, history (F9), voice + install (F10), access code, launcher, guide | Installs on the S26 Ultra over Tailscale; full set meets every PRD target | [~] built, checked at 375/1280 px; install on the phone |
 
 **Sprint 8 notes (2026-12-14).** Checked against the live dataset: Sahih Muslim 15,971 chunks, Arabic matched
 on 14,327 (90%); spot-checked hadith 100 and 2564, and the Arabic and English agree. Nawawi: 42 chunks, Arabic on 31 (the English
@@ -248,3 +248,26 @@ python -m evals.run --set everyday --model ollama:qwen2.5:7b --judge claude-sonn
 python -m evals.report --set everyday
 python scripts/leak_check.py && sh scripts/safe_push.sh sprint-8 "v2: graded hadith, Arabic, everyday eval set"
 ```
+
+**Sprints 9-12 notes (2026-12-14).** Built in one pass; 83 tests pass. Checked against live data:
+Tafsir Ibn Kathir 5,455 chunks (median 502 tokens; Ayat al-Kursi's commentary splits into 8 citable
+parts), Arabic on all 746 Quran chunks, duas from the open XML (64). Deviations from the PRD, with reasons:
+
+- **Router is rule-based, not an LLM prompt.** Free, instant, deterministic and testable. On the
+  everyday set, all 200 answerable questions route to their intended category except one ("etiquettes of reading the
+  Quran" goes to Quran mode). A misroute only changes the answer format: a weak filtered search falls
+  back to the whole index.
+- **Tafsir comes from spa5k/tafsir_api, not the Quran Foundation API.** No OAuth client needed, same
+  text. The Quran Foundation loader can be added later if its extra tafsirs are wanted.
+- **Duas:** the full English Hisnul Muslim comes from hisnmuslim.com on the PC. That host was blocked
+  in the build sandbox, so that path is coded to the API's documented shape but untested; the
+  fallback (open XML, 64 duas) is tested.
+- **Worship primers:** no vetted open dataset exists. Worship answers come from your fiqh books and
+  hadith. Tag school-specific books with `NOOR_BOOK_MADHHAB`.
+- **The PWA is served by the Noor server and reached through `tailscale serve`, not Netlify.** The app
+  only works next to its private API, and HTTPS from Tailscale makes it installable without
+  exposing anything to the internet.
+- **`SCHEMA = 3`:** the next `noor ingest` re-indexes every chapter.
+
+**On the PC to close Sprints 7-12:** `start-noor.bat -Setup`, install the phone app (docs/GUIDE.md),
+run the everyday eval with Claude, then `.\scripts\release.ps1` to pass the full leak gate and merge to main.

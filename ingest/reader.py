@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Iterator
 
 
-SCHEMA = 2   # bump when chunk metadata changes, so `noor ingest` re-indexes every chapter
+SCHEMA = 3   # bump when chunk metadata changes, so `noor ingest` re-indexes every chapter
 
 
 @dataclass
@@ -35,7 +35,7 @@ class Chapter:
     chapter_id: str
     chapter_title: str
     blocks: list[Block]
-    kind: str = "book"       # book | quran | hadith
+    kind: str = "book"       # book | quran | hadith | tafsir | dua
 
     @property
     def key(self) -> str:

@@ -1,19 +1,39 @@
 # Noor
 
 **Ask your own Islamic library a question and get an answer with a source for every claim.**
-Noor is a local-first retrieval-augmented generation (RAG) assistant over your books, the Quran and
-Sahih al-Bukhari. It cites the book, chapter and page (or surah:ayah, or hadith number) behind each
+Noor is a local-first retrieval-augmented generation (RAG) assistant over your books, the Quran,
+10 hadith collections, Tafsir Ibn Kathir and Hisnul Muslim. It cites the book, chapter and page (or surah:ayah, or hadith number) behind each
 sentence, and says *"Not found in your library"* instead of guessing.
 
 ![Noor demo: a question, a cited answer, and the source passage](docs/img/demo.gif)
 
 *The demo runs on the self-written sample book in `samples/`. No real book text is in this repository.*
 
-## v2 in progress
+## Start here
 
-Noor v2 adds graded hadith from 10 collections with the Arabic text, and a 230-question everyday
-evaluation set (duas, worship, Quran topics, hadith, and 30 questions it must refuse). Tafsir, duas,
-worship how-tos and a phone PWA come next. See the end of [`SPRINTS.md`](SPRINTS.md).
+**Windows: double-click `start-noor.bat`.** The first run installs everything, downloads the
+sources, indexes them and starts the server. Then install the phone app over Tailscale.
+The full walkthrough, including the phone setup and troubleshooting, is in **[docs/GUIDE.md](docs/GUIDE.md)**.
+
+## What's new in v2
+
+v2 makes Noor a daily companion that answers the questions a Qaf-style assistant does. It still
+cites every claim and refuses rather than guess.
+
+| Feature | What it does |
+| --- | --- |
+| More sources | Tafsir Ibn Kathir, Hisnul Muslim duas, 10 hadith collections with grades (adds Muwatta, Nawawi 40, Qudsi 40), Arabic text for every ayah, hadith and dua |
+| Question router (F1) | Detects dua, worship how-to, Quran, hadith or general questions; searches the right sources and shapes the answer |
+| Dua finder (F2) | Meaning, occasion and source; the Arabic comes from the source, never from the model |
+| Worship how-to (F3) | Numbered, cited steps with school differences noted |
+| Quran explorer (F4) | Key verses, then what the tafsir says |
+| Scholar handoff (F8) | Personal-ruling questions get general positions plus "ask a qualified scholar", never a verdict |
+| Arabic (F6) | Ask in Arabic, get the answer in Arabic; Arabic keyword search over the source text |
+| School of law (F7) | No default; optionally let Hanafi, Maliki, Shafi'i or Hanbali lead |
+| Phone app (F9, F10) | Installable PWA over Tailscale, voice input, on-device history, access code |
+| Everyday eval set | 230 questions (dua, worship, Quran, hadith, general, 30 must-refuse) with a per-category report |
+
+Plan, Definitions of Done and status: end of [`SPRINTS.md`](SPRINTS.md).
 
 ## Why this exists
 

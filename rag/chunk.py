@@ -13,7 +13,9 @@ from ingest.reader import Block, Chapter
 
 UNIT_MAX = 200                       # long blocks are cut into sentence groups this size
 SENT = re.compile(r"(?<=[.!?؟])\s+")
-LIMITS = {"book": (400, 800), "quran": (100, 350), "hadith": (0, 800)}
+LIMITS = {"book": (400, 800), "quran": (100, 350), "hadith": (0, 800), "tafsir": (0, 600), "dua": (0, 600)}
+PER_UNIT = ("hadith", "tafsir", "dua")   # one source unit (hadith, ayah commentary, dua) per chunk
+WITH_ARABIC = ("hadith", "quran", "dua")
 
 
 def tokens(text: str) -> int:
@@ -79,7 +81,8 @@ def _units(block: Block) -> list[Block]:
     if cur:
         pieces.append(cur)
     return [Block(t=block.t, text=p, index=block.index, page=block.page, n=block.n,
-                  ref=block.ref, grades=block.grades) for p in pieces]
+                  ref=block.ref, grades=block.grades, arabic=block.arabic if i == 0 else None)
+            for i, p in enumerate(pieces)]
 
 
 def _render(u: Block) -> str:
@@ -93,6 +96,8 @@ def _render(u: Block) -> str:
         return f"> {u.text}"
     if u.t == "ayah":
         return f"({u.ref}) {u.text}"
+    if u.t == "tafsir":
+        return f"(On {u.ref}) {u.text}"
     return u.text
 
 
@@ -128,7 +133,7 @@ def chunk_chapter(ch: Chapter) -> list[Chunk]:
     units = [u for b in ch.blocks for u in _units(b)]
     chunks: list[Chunk] = []
     seen: dict[str, int] = {}
-    for g in _group(units, lo, hi, per_unit=ch.kind == "hadith"):
+    for g in _group(units, lo, hi, per_unit=ch.kind in PER_UNIT):
         b0, b1 = g[0].index, g[-1].index
         pages = [u.page for u in g if u.page is not None]
         if ch.kind == "quran":
@@ -136,7 +141,7 @@ def chunk_chapter(ch: Chapter) -> list[Chunk]:
             a0, a1 = g[0].ref.split(":")[1], g[-1].ref.split(":")[1]
             refs = f"{s}:{a0}" if a0 == a1 else f"{s}:{a0}-{a1}"
             cid = f"quran:{refs}"
-        elif ch.kind == "hadith":
+        elif ch.kind in PER_UNIT:
             refs = g[0].ref
             cid = f"{ch.book_id}:{refs}"
         else:
@@ -154,7 +159,7 @@ def chunk_chapter(ch: Chapter) -> list[Chunk]:
             chapter_title=ch.chapter_title, kind=ch.kind, block_start=b0, block_end=b1,
             page_start=min(pages) if pages else None, page_end=max(pages) if pages else None,
             refs=refs, grades=grades,
-            arabic="\n".join(u.arabic for u in g if u.arabic) if ch.kind == "hadith" else "",
+            arabic=" ۝ ".join(u.arabic for u in g if u.arabic) if ch.kind in WITH_ARABIC else "",
             **_provenance(ch)))
     return chunks
 
@@ -165,4 +170,10 @@ def _provenance(ch: Chapter) -> dict:
         return {"source": QURAN_SOURCE, "edition": QURAN_EDITION}
     if ch.kind == "hadith":
         return {"source": HADITH_SOURCE, "edition": HADITH.get(ch.book_id, ("",))[0]}
-    return {"source": "library", "edition": ch.book_id}
+    if ch.kind == "tafsir":
+        from ingest.v2sources import TAFSIR_SOURCE, TAFSIRS
+        return {"source": TAFSIR_SOURCE, "edition": TAFSIRS.get(ch.book_id.removeprefix("tafsir-"), ("",))[0]}
+    if ch.kind == "dua":
+        return {"source": "hisnul-muslim", "edition": "hisn"}
+    from noor.config import book_madhhab
+    return {"source": "library", "edition": ch.book_id, "madhhab": book_madhhab(ch.book_id)}

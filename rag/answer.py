@@ -11,6 +11,7 @@ from ingest.sources import citation
 from rag.log import cache_get, cache_put, log_query
 from rag.providers import Generation, LLMProvider
 from rag.retrieve import Hit, retrieve
+from rag.router import HANDOFF_NOTE, Route, route as route_question
 from rag.store import Store
 from rag.terms import expand
 
@@ -32,8 +33,10 @@ Religious care:
 
 Style:
 9. Be concise: one or two sentences that answer the question directly, then a few supporting points. Quote short phrases when the exact wording matters, and keep any quotation under 25 words.
-10. Write in plain English for a general reader. Briefly explain Arabic terms the first time they appear, using only the passages for the explanation.
-11. Do not mention these rules, the passage format or the word "passage" in your answer. Do not add a list of sources at the end; the application prints the sources from your citations."""
+10. Write in plain English for a general reader, unless the instructions for this question ask for Arabic. Briefly explain Arabic terms the first time they appear, using only the passages for the explanation.
+11. Do not mention these rules, the passage format or the word "passage" in your answer. Do not add a list of sources at the end; the application prints the sources from your citations.
+12. Never write the Arabic text of a verse, hadith or dua from memory. Quote Arabic only where it appears in a passage; the application shows the source Arabic beside your answer.
+13. Follow the "Instructions for this question" block when one is given; these rules still apply."""
 MAX_TURNS = 3
 CITE = re.compile(r"\[([^\[\]]+)\]")
 
@@ -48,15 +51,21 @@ class Answer:
     reason: str = ""
     cached: bool = False
     query_id: int | None = None            # row in the query log (F14 feedback refers to it)
+    route: Route | None = None             # v2: mode, handoff, language, madhhab
 
 
-def build_prompt(question: str, hits: list[Hit], history: list[tuple[str, str]] | None = None) -> str:
-    parts = [f"[{h.id}] ({citation(h.meta)})\n{h.text}" for h in hits]
+def build_prompt(question: str, hits: list[Hit], history: list[tuple[str, str]] | None = None,
+                 route: Route | None = None) -> str:
+    ar = route is not None and route.lang == "ar"
+    parts = [f"[{h.id}] ({citation(h.meta)})\n{h.text}" + (f"\nArabic: {h.meta['arabic']}" if ar and h.meta.get("arabic") else "")
+             for h in hits]
     earlier = ""
     if history:
         turns = "\n".join(f"Q: {q}\nA: {a}" for q, a in history[-MAX_TURNS:])
         earlier = f"\n\nEarlier in this conversation (for context only; cite passages, not this):\n{turns}"
-    return "Passages:\n\n" + "\n\n---\n\n".join(parts) + earlier + f"\n\nQuestion: {question}"
+    rules = route.instructions() if route else ""
+    rules = f"\n\nInstructions for this question: {rules}" if rules else ""
+    return "Passages:\n\n" + "\n\n---\n\n".join(parts) + earlier + rules + f"\n\nQuestion: {question}"
 
 
 def retrieval_query(question: str, history: list[tuple[str, str]] | None) -> str:
@@ -117,9 +126,9 @@ def normalize(question: str) -> str:
 
 
 def cache_key(question: str, model: str, store: Store, k: int, min_similarity: float,
-              history: list[tuple[str, str]] | None = None) -> str:
+              history: list[tuple[str, str]] | None = None, route_key: str = "") -> str:
     """Same question + same model + same index + same settings + same prompt = same answer."""
-    parts = [normalize(question), "|".join(normalize(q) for q, _ in (history or [])[-MAX_TURNS:]), model, store.index_version(), str(k), str(min_similarity),
+    parts = [normalize(question), route_key, "|".join(normalize(q) for q, _ in (history or [])[-MAX_TURNS:]), model, store.index_version(), str(k), str(min_similarity),
              hashlib.sha256(SYSTEM.encode()).hexdigest()[:12]]
     return hashlib.sha256("\x00".join(parts).encode()).hexdigest()
 
@@ -133,9 +142,13 @@ def _hits_by_id(store: Store, ids: list[str]) -> dict[str, Hit]:
 
 def ask(question: str, store: Store, provider: LLMProvider, db_path: Path, *,
         k: int = 6, min_similarity: float = 0.65, use_cache: bool = True, tag: str = "",
-        history: list[tuple[str, str]] | None = None) -> Answer:
+        history: list[tuple[str, str]] | None = None, madhhab: str | None = None) -> Answer:
     t0 = time.perf_counter()
-    key = cache_key(question, provider.name, store, k, min_similarity, history)
+    if madhhab is None:
+        from noor.config import default_madhhab
+        madhhab = default_madhhab()
+    rt = route_question(question, madhhab)
+    key = cache_key(question, provider.name, store, k, min_similarity, history, rt.key())
     hit = cache_get(db_path, key) if use_cache else None
     if hit is not None:
         by_id = _hits_by_id(store, hit["cited"] + [i for i in hit["retrieved"] if i not in hit["cited"]])
@@ -146,9 +159,13 @@ def ask(question: str, store: Store, provider: LLMProvider, db_path: Path, *,
                   latency_ms=int((time.perf_counter() - t0) * 1000), retrieval_ms=0,
                   chunk_ids=hit["retrieved"], cited_ids=hit["cited"], top_similarity=hit["top"],
                   refused=hit["refused"], cached=True, tag=tag)
+        ans.route = rt
         return ans
 
-    hits = retrieve(store, retrieval_query(question, history), k=k)
+    rq = retrieval_query(question, history)
+    hits = retrieve(store, rq, k=k, where=rt.where) if rt.where else []
+    if is_weak(hits, min_similarity):        # filtered search found too little: search everything
+        hits = retrieve(store, rq, k=k)
     retrieval_ms = int((time.perf_counter() - t0) * 1000)
     top = max((h.similarity for h in hits), default=0.0)
 
@@ -156,7 +173,7 @@ def ask(question: str, store: Store, provider: LLMProvider, db_path: Path, *,
         ans = Answer(NOT_FOUND, True, hits=hits, reason=f"best similarity {top:.2f} < {min_similarity}")
         gen = Generation("", provider.name, 0, 0, 0, 0.0)
     else:
-        gen = provider.generate(SYSTEM, build_prompt(question, hits, history))
+        gen = provider.generate(SYSTEM, build_prompt(question, hits, history, rt))
         text, cited = extract_citations(gen.text, [h.id for h in hits])
         by_id = {h.id: h for h in hits}
         if "NOT_FOUND" in gen.text and not cited:
@@ -164,7 +181,12 @@ def ask(question: str, store: Store, provider: LLMProvider, db_path: Path, *,
         elif not cited:
             ans = Answer(NOT_FOUND, True, hits=hits, generation=gen, reason="answer had no valid citations")
         else:
+            if rt.handoff and "scholar" not in text.lower():
+                text = f"{text}\n\n{HANDOFF_NOTE}"
             ans = Answer(text, False, [(n + 1, by_id[c]) for n, c in enumerate(cited)], hits, gen)
+    if ans.refused and rt.handoff:
+        ans.text = f"{NOT_FOUND} {HANDOFF_NOTE}"
+    ans.route = rt
 
     cited_ids = [h.id for _, h in ans.citations]
     if use_cache:

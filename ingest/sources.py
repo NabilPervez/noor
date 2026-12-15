@@ -33,7 +33,7 @@ HADITH = {
 COLLECTION_GRADE = {"bukhari": "Sahih (collection)", "muslim": "Sahih (collection)"}
 HADITH_SOURCE = "fawazahmed0/hadith-api"
 QURAN_SOURCE = "fawazahmed0/quran-api"
-SOURCES = ["quran", *HADITH]
+SOURCES = ["quran", *HADITH, "tafsir", "tafsir-jalalayn", "duas"]   # v2: tafsir + duas (v2sources.py)
 
 
 def _fetch(bases: list[str], path: str) -> dict:
@@ -51,9 +51,15 @@ def _fetch(bases: list[str], path: str) -> dict:
 def pull(name: str, dest: Path) -> list[Path]:
     """Download one source into dest (data/sources). Returns the files written."""
     dest.mkdir(parents=True, exist_ok=True)
+    from ingest import v2sources as v2
+    if name == "tafsir" or name.startswith("tafsir-"):
+        return [v2.pull_tafsir(name.split("-", 1)[1] if "-" in name else "ibnkathir", dest)]
+    if name == "duas":
+        return [v2.pull_duas(dest)]
     if name == "quran":
         files = {"quran-info.json": (QURAN_BASES, "info.json"),
-                 f"quran-{QURAN_EDITION}.json": (QURAN_BASES, f"editions/{QURAN_EDITION}.min.json")}
+                 f"quran-{QURAN_EDITION}.json": (QURAN_BASES, f"editions/{QURAN_EDITION}.min.json"),
+                 f"quran-{v2.QURAN_ARABIC}.json": (QURAN_BASES, f"editions/{v2.QURAN_ARABIC}.min.json")}
     elif name in HADITH:
         ed = HADITH[name][0]
         ara = "ara-" + ed.split("-", 1)[1]
@@ -68,13 +74,15 @@ def pull(name: str, dest: Path) -> list[Path]:
     return out
 
 
-def quran_chapters(info: dict, edition: dict) -> Iterator[Chapter]:
+def quran_chapters(info: dict, edition: dict, arabic: dict | None = None) -> Iterator[Chapter]:
+    ar = arabic or {}
     names = {c["chapter"]: c for c in info.get("chapters", [])}
     by_surah: dict[int, list[Block]] = {}
     for v in edition["quran"]:
         s, a = int(v["chapter"]), int(v["verse"])
         blocks = by_surah.setdefault(s, [])
-        blocks.append(Block(t="ayah", text=v["text"].strip(), index=len(blocks), ref=f"{s}:{a}"))
+        blocks.append(Block(t="ayah", text=v["text"].strip(), index=len(blocks), ref=f"{s}:{a}",
+                            arabic=ar.get(f"{s}:{a}")))
     for s, blocks in sorted(by_surah.items()):
         c = names.get(s, {})
         title = f"Surah {s}" + (f" {c['englishname']}" if c.get("englishname") else "") + \
@@ -119,13 +127,18 @@ def read_sources(src_dir: Path) -> Iterator[Chapter]:
     ed_p = src_dir / f"quran-{QURAN_EDITION}.json"
     if ed_p.exists():
         info = json.loads(info_p.read_text(encoding="utf-8")) if info_p.exists() else {}
-        yield from quran_chapters(info, json.loads(ed_p.read_text(encoding="utf-8")))
+        from ingest.v2sources import QURAN_ARABIC, quran_arabic_map
+        ar_p = src_dir / f"quran-{QURAN_ARABIC}.json"
+        ar = quran_arabic_map(json.loads(ar_p.read_text(encoding="utf-8"))) if ar_p.exists() else None
+        yield from quran_chapters(info, json.loads(ed_p.read_text(encoding="utf-8")), ar)
     for name, (ed, _, _) in HADITH.items():
         p = src_dir / f"hadith-{ed}.json"
         ara_p = src_dir / f"hadith-ara-{ed.split('-', 1)[1]}.json"
         if p.exists():
             ara = json.loads(ara_p.read_text(encoding="utf-8")) if ara_p.exists() else None
             yield from hadith_chapters(name, json.loads(p.read_text(encoding="utf-8")), ara)
+    from ingest.v2sources import read_v2_sources
+    yield from read_v2_sources(src_dir)
 
 
 def citation(meta: dict) -> str:
@@ -133,6 +146,10 @@ def citation(meta: dict) -> str:
     kind = meta.get("kind")
     if kind == "quran":
         return f"Quran {meta['refs']}"
+    if kind == "tafsir":
+        return f"{meta['book_title']} on Quran {meta['refs']}"
+    if kind == "dua":
+        return f"{meta['book_title']}, {meta['chapter_title']} (no. {meta['refs']})"
     if kind == "hadith":
         g = f" [{meta['grades']}]" if meta.get("grades") else ""
         return f"{meta['book_title']} {meta['refs']} ({meta['chapter_title']}){g}"

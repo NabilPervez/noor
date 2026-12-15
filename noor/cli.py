@@ -61,6 +61,7 @@ def ask(
     show_passages: bool = typer.Option(False, "--passages", help="Print the retrieved passages too"),
     cache: bool = typer.Option(True, help="Reuse a cached answer for a repeated question"),
     save: bool = typer.Option(False, help="Save the answer to the notebook (export with `noor export`)"),
+    madhhab: str = typer.Option(None, help="Let one school lead: hanafi, maliki, shafii or hanbali (default: none)"),
 ):
     """Answer QUESTION from the library, with numbered citations."""
     from ingest.sources import citation
@@ -71,7 +72,9 @@ def ask(
     s = Settings()
     provider = get_provider(model or s.model, s.ollama_host)
     a = run(question, _store(s), provider, s.db_path, k=s.top_k, min_similarity=s.min_similarity,
-            use_cache=cache)
+            use_cache=cache, madhhab=madhhab)
+    if a.route:
+        typer.echo(f"[mode: {a.route.mode}{', ask-a-scholar' if a.route.handoff else ''}{', Arabic' if a.route.lang == 'ar' else ''}]\n")
     typer.echo(a.text)
     if a.refused:
         typer.echo(f"\n({a.reason})")
@@ -197,11 +200,12 @@ def export(out: Path = typer.Argument(Path("data/notebook.md"), help="Markdown f
 
 
 @sources_app.command("pull")
-def sources_pull(names: str = typer.Argument("quran,bukhari", help="Comma list: quran,bukhari,muslim,...")):
-    """Download Quran/hadith editions into data/sources/ (git-ignored)."""
-    from ingest.sources import pull
+def sources_pull(names: str = typer.Argument("all", help="'all', or a comma list: quran,bukhari,muslim,tafsir,duas,...")):
+    """Download Quran, hadith, tafsir and duas into data/sources/ (git-ignored)."""
+    from ingest.sources import SOURCES, pull
     s = Settings()
-    for name in [n.strip() for n in names.split(",") if n.strip()]:
+    wanted = [n for n in SOURCES if n != "tafsir-jalalayn"] if names == "all" else names.split(",")
+    for name in [n.strip() for n in wanted if n.strip()]:
         for p in pull(name, s.sources_dir):
             typer.echo(f"  {name}: {p.relative_to(s.data_dir.parent)} ({p.stat().st_size // 1024} KB)")
     typer.echo("Now run: noor ingest")

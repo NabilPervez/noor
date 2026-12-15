@@ -35,6 +35,8 @@ uvicorn api.main:app --host 127.0.0.1 --port 8000    # API (local only: it serve
 npm --prefix web install && npm --prefix web run dev # UI at http://127.0.0.1:5317
 python -m evals.run --model <m> && python -m evals.report
 python -m evals.run --set everyday --model <m> && python -m evals.report --set everyday   # v2
+start-noor.bat [-Setup|-Update|-AddToStartup]         # Windows launcher (start-noor.ps1); docs/GUIDE.md
+.\scripts\release.ps1                                 # full leak gate, then merge a sprint branch to main
 ```
 
 ## Layout
@@ -60,6 +62,10 @@ v2 expands Noor toward a Qaf-style daily companion; plan and status at the end o
 Chunk metadata schema v2 (`ingest/reader.py: SCHEMA`) adds `arabic, source, edition, lang, madhhab`.
 Bump `SCHEMA` whenever chunk metadata changes. Sunni sources only; no default madhhab.
 Never invent a hadith grade: only the dataset's grades, or the collection grade for Bukhari and Muslim.
+New source kinds: `tafsir` and `dua` (`ingest/v2sources.py`). `rag/router.py` picks the mode, filter and
+per-question instructions; keep `SYSTEM` in `rag/answer.py` constant (prompt caching) and put
+per-question rules in the router. The API also serves the PWA (`web/dist`) and checks
+`NOOR_ACCESS_CODE`. Reach it from the phone with `tailscale serve --bg 8000`; never bind to 0.0.0.0.
 
 ## Guardrails
 

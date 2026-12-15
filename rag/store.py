@@ -43,9 +43,14 @@ def stem(w: str) -> str:
     return w[:-1] if w.endswith("e") and len(w) > 3 else w
 
 
+AR_NORM = str.maketrans({"أ": "ا", "إ": "ا", "آ": "ا", "ٱ": "ا", "ة": "ه", "ى": "ي", "ـ": None})
+AR_STOP = set("في من على الى عن ان او ما لا هو هي ذلك هذا هذه التي الذي مع كان قال".split())
+
+
 def tokenize(text: str) -> list[str]:
-    words = re.findall(r"[a-z0-9]+", fold(text).replace("'", ""))
-    return [stem(w) for w in words if w not in STOP and len(w) > 1]
+    """English words (folded, lightly stemmed) and Arabic words (harakat stripped by fold, letters normalised)."""
+    words = re.findall(r"[a-z0-9]+|[\u0621-\u064a]+", fold(text).replace("'", "").translate(AR_NORM))
+    return [stem(w) for w in words if w not in STOP and w not in AR_STOP and len(w) > 1]
 
 
 class BM25(BM25Okapi):
@@ -100,7 +105,7 @@ class Store:
 
     def build_bm25(self) -> int:
         got = self.col.get(include=["documents", "metadatas"])
-        corpus = [tokenize(f"{m.get('book_title', '')} {m.get('chapter_title', '')} {d}")
+        corpus = [tokenize(f"{m.get('book_title', '')} {m.get('chapter_title', '')} {d} {m.get('arabic', '')}")
                   for d, m in zip(got["documents"], got["metadatas"])]
         with open(self.bm25_path, "wb") as f:
             pickle.dump({"ids": got["ids"], "bm25": BM25(corpus) if corpus else None}, f)

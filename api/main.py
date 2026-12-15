@@ -1,6 +1,10 @@
-"""Noor HTTP API for the web UI. Local only: it serves passage text, so bind it to 127.0.0.1.
+"""Noor HTTP API + the PWA (web/dist). Bind it to 127.0.0.1: it serves passage text.
 
   uvicorn api.main:app --host 127.0.0.1 --port 8000
+  tailscale serve --bg 8000          # private HTTPS for your own devices (see docs/GUIDE.md)
+
+Optional access code: set NOOR_ACCESS_CODE in .env and every /api call (except /api/health)
+must send it in the X-Noor-Code header. The PWA asks for it once and remembers it.
 """
 from __future__ import annotations
 
@@ -9,17 +13,33 @@ import uuid
 from functools import lru_cache
 
 import httpx
-from fastapi import FastAPI, HTTPException
-from fastapi.responses import PlainTextResponse
+import hmac
+from pathlib import Path
+
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse, PlainTextResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from ingest.sources import citation
-from noor.config import Settings
+from noor.config import MADHHABS, Settings, default_madhhab
 from rag.answer import Answer, ask
 from rag.features import citation_json, export_notes, record_feedback, save_note
 from rag.providers import CLAUDE_ALIASES, get_provider
 
-app = FastAPI(title="Noor", version="0.4.0")
+app = FastAPI(title="Noor", version="2.0.0")
+WEB_DIST = Path(__file__).resolve().parent.parent / "web" / "dist"
+
+
+@app.middleware("http")
+async def access_code(request: Request, call_next):
+    code = os.environ.get("NOOR_ACCESS_CODE", "")
+    path = request.url.path
+    if code and path.startswith("/api/") and path != "/api/health":
+        sent = request.headers.get("x-noor-code", "")
+        if not hmac.compare_digest(sent.encode(), code.encode()):
+            return JSONResponse({"detail": "access code required"}, status_code=401)
+    return await call_next(request)
 CONVERSATIONS: dict[str, list[tuple[str, str]]] = {}   # in memory; resets when the server restarts
 
 
@@ -43,6 +63,7 @@ class AskIn(BaseModel):
     question: str = Field(min_length=1, max_length=2000)
     model: str | None = None
     conversation_id: str | None = None
+    madhhab: str | None = None          # F7: hanafi | maliki | shafii | hanbali | "" (none leads)
 
 
 def cite_json(n: int, h) -> dict:
@@ -60,7 +81,9 @@ def answer_json(a: Answer, conversation_id: str) -> dict:
             "model": g.model if g else None, "tokens_in": g.tokens_in if g else 0,
             "tokens_out": g.tokens_out if g else 0, "cost_usd": g.cost_usd if g else 0.0,
             "latency_ms": g.latency_ms if g else 0, "conversation_id": conversation_id,
-            "query_id": a.query_id}
+            "query_id": a.query_id,
+            "mode": a.route.mode if a.route else None, "handoff": bool(a.route and a.route.handoff),
+            "lang": a.route.lang if a.route else "en"}
 
 
 @app.post("/api/ask")
@@ -73,7 +96,7 @@ def api_ask(body: AskIn) -> dict:
     cid = body.conversation_id or uuid.uuid4().hex
     history = CONVERSATIONS.setdefault(cid, [])
     a = ask(body.question, store(), p, s.db_path, k=s.top_k, min_similarity=s.min_similarity,
-            history=list(history), tag="web")
+            history=list(history), tag="web", madhhab=body.madhhab)
     history.append((body.question, a.text))
     return answer_json(a, cid)
 
@@ -100,7 +123,8 @@ def api_models() -> dict:
     has_key = bool(os.environ.get("ANTHROPIC_API_KEY"))
     models += [{"id": alias, "label": f"{alias.replace('-', ' ').title()} (API)", "available": has_key}
                for alias in CLAUDE_ALIASES]
-    return {"default": s.model, "models": models}
+    return {"default": s.model, "models": models, "madhhabs": list(MADHHABS),
+            "default_madhhab": default_madhhab(), "access_code": bool(os.environ.get("NOOR_ACCESS_CODE"))}
 
 
 class FeedbackIn(BaseModel):
@@ -140,4 +164,9 @@ def api_export_notes() -> str:
 
 @app.get("/api/health")
 def health() -> dict:
-    return {"ok": True, "chunks": store().count()}
+    return {"ok": True, "chunks": store().count(), "access_code": bool(os.environ.get("NOOR_ACCESS_CODE"))}
+
+
+# The PWA (npm --prefix web run build). Mounted last so every /api route above wins.
+if WEB_DIST.exists():
+    app.mount("/", StaticFiles(directory=WEB_DIST, html=True), name="web")
