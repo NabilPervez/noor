@@ -57,8 +57,8 @@ const I = {
 // The app icon's eight-point star.
 const Logo = ({ size = 28 }) => (
   <svg width={size} height={size} viewBox="0 0 28 28" aria-hidden="true">
-    <polygon points="14.00,2.00 17.51,5.51 22.49,5.51 22.49,10.49 26.00,14.00 22.49,17.51 22.49,22.49 17.51,22.49 14.00,26.00 10.49,22.49 5.51,22.49 5.51,17.51 2.00,14.00 5.51,10.49 5.51,5.51 10.49,5.51" fill="none" stroke="#D4AF63" strokeWidth="2.4" strokeLinejoin="round" />
-    <circle cx="14" cy="14" r="4" fill="#D4AF63" />
+    <polygon points="14.00,2.00 17.51,5.51 22.49,5.51 22.49,10.49 26.00,14.00 22.49,17.51 22.49,22.49 17.51,22.49 14.00,26.00 10.49,22.49 5.51,22.49 5.51,17.51 2.00,14.00 5.51,10.49 5.51,5.51 10.49,5.51" fill="none" stroke="#C96442" strokeWidth="2.4" strokeLinejoin="round" />
+    <circle cx="14" cy="14" r="4" fill="#C96442" />
   </svg>
 );
 
@@ -99,7 +99,7 @@ function Badges({ c }) {
         </span>
       )}
       {c.grade_flag === "weak" && (
-        <span title={c.grades} className="rounded-full bg-red-500/15 px-2 py-0.5 font-ui text-[10px] font-semibold uppercase tracking-wide text-red-300">
+        <span title={c.grades} className="rounded-full bg-red-600/10 px-2 py-0.5 font-ui text-[10px] font-semibold uppercase tracking-wide text-red-700">
           weak grade
         </span>
       )}
@@ -133,7 +133,7 @@ function Message({ m, question, onCite }) {
     );
   }
   if (m.error) {
-    return <div role="alert" className="rounded-2xl border border-red-400/30 bg-red-500/10 px-4 py-3 font-ui text-sm text-red-200">{m.error}</div>;
+    return <div role="alert" className="rounded-2xl border border-red-400/30 bg-red-500/10 px-4 py-3 font-ui text-sm text-red-800">{m.error}</div>;
   }
   const sendVote = (v) => api("feedback", { query_id: m.query_id, question, vote: v, cited_ids: m.citations.map((c) => c.id) })
     .then(() => setVote(v)).catch(() => {});
@@ -163,7 +163,7 @@ function Message({ m, question, onCite }) {
           <Icon d={I.thumbUp} size={19} />
         </button>
         <button onClick={() => sendVote(-1)} aria-pressed={vote === -1} aria-label="Bad answer (adds it to the eval candidates)"
-          className={`flex h-11 w-11 items-center justify-center rounded-full ${vote === -1 ? "text-red-300" : "hover:text-parchment-200"}`}>
+          className={`flex h-11 w-11 items-center justify-center rounded-full ${vote === -1 ? "text-red-700" : "hover:text-parchment-200"}`}>
           <Icon d={I.thumbDown} size={19} />
         </button>
         {!m.refused && !m.fromSaved && (
@@ -187,7 +187,7 @@ function Sheet({ label, onClose, children, wide }) {
   }, [onClose]);
   return (
     <div className="fixed inset-0 z-30" role="dialog" aria-modal="true" aria-label={label}>
-      <button className="fade-in absolute inset-0 bg-black/60" aria-label="Close" onClick={onClose} />
+      <button className="fade-in absolute inset-0 bg-[#141413]/30" aria-label="Close" onClick={onClose} />
       <section className={`sheet-in absolute inset-x-0 bottom-0 flex max-h-[88dvh] flex-col rounded-t-[28px] border-t border-ink-600 bg-ink-900 md:inset-y-0 md:left-auto md:right-0 md:max-h-none md:rounded-none md:border-l md:border-t-0 ${wide ? "md:w-[32rem]" : "md:w-[26rem]"}`}>
         <div aria-hidden="true" className="mx-auto mt-2.5 h-[5px] w-10 shrink-0 rounded-full bg-ink-500 md:hidden" />
         {children}
@@ -235,7 +235,7 @@ function SourceSheet({ cite, onClose }) {
           </p>
         )}
         <div className="whitespace-pre-wrap font-body text-[1.2rem] leading-relaxed text-parchment/90">
-          {err ? <span className="font-ui text-sm text-red-300">{err}</span>
+          {err ? <span className="font-ui text-sm text-red-700">{err}</span>
             : chunk ? clean(chunk.text) : <span className="font-ui text-sm text-parchment-400">Loading…</span>}
         </div>
       </div>
@@ -279,7 +279,7 @@ function CodeScreen({ onDone }) {
         <label htmlFor="code" className="sr-only">Access code</label>
         <input id="code" type="password" value={code} onChange={(e) => setCode(e.target.value)} autoFocus
           className="h-14 w-full rounded-full border border-ink-600 bg-ink-850 px-5 text-center font-ui text-lg text-parchment focus:border-gold-400/70 focus:outline-none" />
-        {err && <p role="alert" className="font-ui text-sm text-red-300">{err}</p>}
+        {err && <p role="alert" className="font-ui text-sm text-red-700">{err}</p>}
         <button className="h-14 w-full rounded-full bg-gold-400 font-ui font-semibold text-ink-950">Unlock</button>
       </form>
     </div>
@@ -373,7 +373,7 @@ function SavedTab({ onOpen, onExport }) {
         <button onClick={onExport}
           className="flex h-9 items-center rounded-full border border-ink-600 px-3.5 font-ui text-[13px] font-medium text-parchment-200">Export .md</button>
       </TabHeader>
-      {err && <p className="px-1 font-ui text-sm text-red-300">{err}</p>}
+      {err && <p className="px-1 font-ui text-sm text-red-700">{err}</p>}
       {notes && notes.length === 0 && <Empty>Nothing saved yet. Tap <b>Save</b> under an answer to keep it here.</Empty>}
       <div className="flex flex-col gap-2.5">
         {notes?.map((n) => (
@@ -567,7 +567,7 @@ export default function App() {
   return (
     <div className="flex h-[100dvh] flex-col bg-ink-950 md:items-center">
       <div className="relative flex h-full w-full flex-col overflow-hidden md:max-w-2xl md:border-x md:border-ink-800">
-        <div aria-hidden="true" className="pointer-events-none absolute -top-36 left-1/2 h-[360px] w-[520px] -translate-x-1/2 rounded-full bg-[radial-gradient(closest-side,rgba(212,175,99,0.14),transparent)]" />
+        <div aria-hidden="true" className="pointer-events-none absolute -top-36 left-1/2 h-[360px] w-[520px] -translate-x-1/2 rounded-full bg-[radial-gradient(closest-side,rgba(217,119,87,0.10),transparent)]" />
 
         <header className={`pt-safe relative flex items-center justify-between gap-2 px-4 pb-2 ${inThread ? "border-b border-ink-800" : ""}`}>
           <button onClick={newChat} className="flex min-h-[44px] items-center gap-2.5 px-1" aria-label="Noor home">
@@ -577,7 +577,7 @@ export default function App() {
           <div className="flex items-center gap-0.5">
             <button onClick={() => setSettingsOpen(true)} aria-label={`Model ${shortModel}. Open settings`}
               className="flex h-9 max-w-[9.5rem] items-center gap-1.5 rounded-full border border-ink-600 bg-ink-900 px-3 font-ui text-xs font-medium text-parchment-300">
-              <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${offline ? "bg-red-400" : "bg-sage"}`} aria-hidden="true" />
+              <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${offline ? "bg-red-500" : "bg-sage"}`} aria-hidden="true" />
               <span className="truncate">{shortModel}</span>
             </button>
             {inThread && (
@@ -592,9 +592,9 @@ export default function App() {
         </header>
 
         {offline && (
-          <div role="alert" className="relative mx-4 mb-1 flex items-center justify-between gap-3 rounded-2xl border border-red-400/30 bg-red-500/10 px-4 py-2.5 font-ui text-[13px] text-red-100">
+          <div role="alert" className="relative mx-4 mb-1 flex items-center justify-between gap-3 rounded-2xl border border-red-400/30 bg-red-500/10 px-4 py-2.5 font-ui text-[13px] text-red-900">
             <span>Can't reach Noor. Is the PC on, with Noor started and Tailscale connected?</span>
-            <button onClick={connect} className="h-9 shrink-0 rounded-full bg-red-200/15 px-3 font-medium">Retry</button>
+            <button onClick={connect} className="h-9 shrink-0 rounded-full bg-red-600/10 px-3 font-medium">Retry</button>
           </div>
         )}
 

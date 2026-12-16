@@ -1,15 +1,19 @@
 /** @type {import('tailwindcss').Config} */
-// Sprint 7 look ("Noor mobile app design" canvas): warm ink ground, one gold accent,
+// Dec 2026 look: Claude-style light theme. Warm ivory paper, near-black ink text, one clay accent,
 // Newsreader for answers and passages, Inter for the interface.
+// Token names are kept from the Sprint 7 dark theme so App.jsx did not need a rewrite:
+//   ink-*       = surfaces and borders (950 is the page, 900 the cards, 600-700 the borders)
+//   parchment-* = text (DEFAULT is body text, 300-500 get quieter)
+//   gold-*      = the clay accent; gold-bubble/gold-200 = the user's message bubble
 export default {
   content: ["./index.html", "./src/**/*.{js,jsx}"],
   theme: {
     extend: {
       colors: {
-        ink: { 950: "#0E0D0B", 925: "#0B0A08", 900: "#15130F", 850: "#1A1813", 800: "#221F19", 700: "#2A261F", 600: "#3A342A", 500: "#4A4337" },
-        gold: { 200: "#F0E3C2", 300: "#E2C27E", 400: "#D4AF63", 500: "#C9A24C", bubble: "#2A2418" },
-        parchment: { DEFAULT: "#EDE6D6", 200: "#DDD5C3", 300: "#B8AF9C", 400: "#9C9483", 500: "#8A8272" },
-        sage: "#8FD0A8",
+        ink: { 950: "#FAF9F5", 925: "#F5F4EE", 900: "#FFFFFF", 850: "#FDFCF8", 800: "#F0EEE6", 700: "#E8E6DC", 600: "#DEDCD1", 500: "#C2C0B6" },
+        gold: { 200: "#3D3D3A", 300: "#B5573A", 400: "#C96442", 500: "#A9512F", bubble: "#F0EEE6" },
+        parchment: { DEFAULT: "#1F1E1D", 200: "#3D3D3A", 300: "#5E5D59", 400: "#73726C", 500: "#87867F" },
+        sage: "#5B7B45",
       },
       fontFamily: {
         serif: ['"Newsreader"', "Georgia", "serif"],
