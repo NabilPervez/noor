@@ -64,3 +64,36 @@ def test_hash_changes_when_grade_or_arabic_changes():
     base = ch().hash
     assert ch(grades=[{"grade": "Sahih"}]).hash != base
     assert ch(arabic="ن").hash != base
+
+
+def test_get_retries_dropped_connections(monkeypatch):
+    import httpx
+    import ingest.v2sources as v2
+    calls = []
+
+    def fake_get(url, **kw):
+        calls.append(url)
+        if len(calls) < 3:
+            raise httpx.ConnectError("connection reset")
+        return httpx.Response(200, json={"ok": 1}, request=httpx.Request("GET", url))
+
+    monkeypatch.setattr(v2.httpx, "get", fake_get)
+    monkeypatch.setattr(v2.time, "sleep", lambda s: None)
+    assert v2._get("https://x/1.json").json() == {"ok": 1} and len(calls) == 3
+
+
+def test_get_does_not_retry_a_404(monkeypatch):
+    import httpx
+    import pytest
+    import ingest.v2sources as v2
+    calls = []
+
+    def fake_get(url, **kw):
+        calls.append(url)
+        return httpx.Response(404, request=httpx.Request("GET", url))
+
+    monkeypatch.setattr(v2.httpx, "get", fake_get)
+    monkeypatch.setattr(v2.time, "sleep", lambda s: None)
+    with pytest.raises(httpx.HTTPStatusError):
+        v2._get("https://x/missing.json")
+    assert len(calls) == 1

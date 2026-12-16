@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import re
+import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Iterator
@@ -31,10 +32,23 @@ HISN_TITLE = "Fortress of the Muslim (Hisnul Muslim)"
 TAFSIR_SOURCE = "spa5k/tafsir_api"
 
 
-def _get(url: str, timeout: float = 60) -> httpx.Response:
-    r = httpx.get(url, timeout=timeout, follow_redirects=True)
-    r.raise_for_status()
-    return r
+def _get(url: str, timeout: float = 60, tries: int = 5) -> httpx.Response:
+    """GET with retries: tafsir is 114 requests, and one dropped connection must not stop the pull."""
+    for attempt in range(tries):
+        try:
+            r = httpx.get(url, timeout=timeout, follow_redirects=True)
+            if r.status_code < 500:
+                r.raise_for_status()
+                return r
+            r.raise_for_status()
+        except httpx.HTTPStatusError as e:
+            if e.response.status_code < 500 or attempt == tries - 1:
+                raise
+        except httpx.TransportError:
+            if attempt == tries - 1:
+                raise
+        time.sleep(min(2 ** attempt, 20))
+    raise RuntimeError("unreachable")
 
 
 # ---------------------------------------------------------------- tafsir
