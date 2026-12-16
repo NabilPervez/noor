@@ -29,7 +29,7 @@ async function api(path, body) {
   return res.json();
 }
 
-const MODE_LABEL = { dua: "Dua", worship: "Worship how-to", quran: "Quran", hadith: "Hadith", general: "" };
+const MODE_LABEL = { dua: "Dua", worship: "Worship how-to", quran: "Quran", hadith: "Hadith", library: "Library", general: "" };
 
 // Passage text: drop markdown markers and re-join lines a PDF conversion split mid-sentence.
 const clean = (t) => t.replace(/^(## |> )/gm, "").replace(/\n+(?=[a-z,;:)])/g, " ");
