@@ -201,6 +201,37 @@ def health() -> dict:
     return {"ok": True, "chunks": store().count(), "access_code": bool(os.environ.get("NOOR_ACCESS_CODE"))}
 
 
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def _run(*cmd: str, timeout: int = 300) -> str:
+    import subprocess
+    r = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, timeout=timeout,
+                       shell=os.name == "nt" and cmd[0] == "npm")
+    if r.returncode:
+        raise HTTPException(500, f"{' '.join(cmd[:3])} failed: {(r.stderr or r.stdout).strip()[-400:]}")
+    return r.stdout.strip()
+
+
+@app.post("/api/update")
+def update() -> dict:
+    """Settings > Get latest update: git pull, rebuild the PWA if web/ changed, say if a restart is needed."""
+    before = _run("git", "rev-parse", "HEAD")
+    _run("git", "pull", "--ff-only", timeout=120)
+    after = _run("git", "rev-parse", "HEAD")
+    if before == after:
+        return {"updated": False, "commits": [], "rebuilt": False, "restart_needed": False}
+    files = _run("git", "diff", "--name-only", before, after).splitlines()
+    commits = _run("git", "log", "--format=%s", f"{before}..{after}").splitlines()
+    rebuilt = any(f.startswith("web/") for f in files)
+    if rebuilt:
+        if any(f in ("web/package.json", "web/package-lock.json") for f in files):
+            _run("npm", "--prefix", "web", "install")
+        _run("npm", "--prefix", "web", "run", "build")
+    restart = any(f.endswith(".py") or f == "pyproject.toml" for f in files)
+    return {"updated": True, "commits": commits[:20], "rebuilt": rebuilt, "restart_needed": restart}
+
+
 # The PWA (npm --prefix web run build). Mounted last so every /api route above wins.
 if WEB_DIST.exists():
     app.mount("/", StaticFiles(directory=WEB_DIST, html=True), name="web")

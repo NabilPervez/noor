@@ -552,6 +552,27 @@ export default function App() {
     go("ask");
   }
 
+  const [updating, setUpdating] = useState(false);
+  const [updateMsg, setUpdateMsg] = useState("");
+  // Pull the newest code on the PC, then drop the cached app so this device loads the new build.
+  async function getUpdate() {
+    setUpdating(true); setUpdateMsg("");
+    try {
+      const r = await api("update", {});
+      if (!r.updated) setUpdateMsg("You already have the latest version.");
+      else setUpdateMsg(`Updated: ${r.commits.slice(0, 3).join("; ")}${r.commits.length > 3 ? "…" : ""}`
+        + (r.restart_needed ? " Restart Noor on your PC to finish." : " Reloading…"));
+      if (r.updated && !r.restart_needed) {
+        if ("caches" in window) await Promise.all((await caches.keys()).map((k) => caches.delete(k)));
+        const reg = await navigator.serviceWorker?.getRegistration();
+        await reg?.update().catch(() => {});
+        setTimeout(() => location.reload(), 1200);
+      }
+    } catch (e) {
+      if (e instanceof NeedCode) setLocked(true); else setUpdateMsg(`Update failed: ${e.message}`);
+    } finally { setUpdating(false); }
+  }
+
   async function exportNotes() {
     const r = await fetch("/api/notes/export", { headers: { "X-Noor-Code": store.get(CODE_KEY, "") } }).catch(() => null);
     if (!r?.ok) return;
@@ -680,6 +701,10 @@ export default function App() {
                 <button onClick={() => { installEvt.prompt(); setInstallEvt(null); }}
                   className="h-12 rounded-full bg-gold-400 font-semibold text-ink-950">Install app</button>
               )}
+              <button onClick={getUpdate} disabled={updating}
+                className="h-12 rounded-full border border-gold-400/70 text-gold-400 disabled:opacity-50">
+                {updating ? "Getting the latest update…" : "Get latest update"}</button>
+              {updateMsg && <p role="status" className="px-1 text-xs leading-relaxed text-parchment-300">{updateMsg}</p>}
               <button onClick={exportNotes} className="h-12 rounded-full border border-ink-600 text-parchment">Export saved answers</button>
               <button onClick={() => { store.set(CODE_KEY, ""); setSettingsOpen(false); setLocked(true); }}
                 className="h-12 rounded-full border border-ink-600 text-parchment">Change access code</button>
