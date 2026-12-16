@@ -86,15 +86,23 @@ def quran_arabic_map(edition: dict) -> dict[str, str]:
 
 
 # ---------------------------------------------------------------- duas
+def _loose_json(r: httpx.Response):
+    """hisnmuslim.com JSON has a BOM and, in places, raw tabs or newlines inside strings."""
+    return json.loads(r.content.decode("utf-8-sig"), strict=False)
+
+
 def pull_duas(dest: Path) -> Path:
     """Full English Hisnul Muslim from hisnmuslim.com, or the partial open XML as a fallback."""
     p = dest / "duas-hisn.json"
     try:
-        index = _get(HISN_API, 30).json()
+        index = _loose_json(_get(HISN_API, 30))
         chapters = []
         for ch in _first_list(index):
             url = ch.get("TEXT") or ch.get("text")
-            body = _get(url.replace("http://", "https://"), 30).json() if url else {}
+            try:     # one malformed chapter must not throw away the other 131
+                body = _loose_json(_get(url.replace("http://", "https://"), 30)) if url else {}
+            except ValueError:
+                continue
             chapters.append({"id": ch.get("ID") or ch.get("id"), "title": ch.get("TITLE") or ch.get("title"),
                              "duas": _first_list(body)})
         data = {"format": "hisnmuslim-api", "chapters": chapters}

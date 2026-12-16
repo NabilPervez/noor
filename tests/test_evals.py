@@ -64,3 +64,11 @@ def test_summarize_ignores_unlabelled_rows_for_hit_rate():
     s = summarize(rows)
     assert s["hit_rate"] == 1.0 and s["grounded_rate"] == 0.5
     assert s["refusal_rate_unanswerable"] is None and s["cited_expected_rate"] == 1.0
+
+
+def test_stem_meets_british_and_american_spelling():
+    from rag.store import stem
+    assert stem("travelling") == stem("traveling") == stem("travel") == stem("travelled")
+    assert stem("running") == stem("run")
+    assert stem("stopped") == stem("stop")
+    assert stem("falling") == stem("fall") and stem("spelling") == stem("spell")

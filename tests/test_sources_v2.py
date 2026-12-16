@@ -97,3 +97,25 @@ def test_get_does_not_retry_a_404(monkeypatch):
     with pytest.raises(httpx.HTTPStatusError):
         v2._get("https://x/missing.json")
     assert len(calls) == 1
+
+
+def test_one_bad_dua_chapter_does_not_drop_the_rest(monkeypatch, tmp_path):
+    # hisnmuslim.com sends a BOM and raw tabs inside strings; one chapter was unreadable.
+    import json
+    import httpx
+    import ingest.v2sources as v2
+    pages = {
+        v2.HISN_API: '﻿{"English": [{"ID": 1, "TITLE": "Travel", "TEXT": "http://h/1.json"},'
+                     ' {"ID": 2, "TITLE": "Broken", "TEXT": "http://h/2.json"}]}',
+        "https://h/1.json": '﻿{"Travel": [{"ID": 9, "TRANSLATED_TEXT": "tab\there"}]}',
+        "https://h/2.json": "{not json",
+    }
+
+    def fake_get(url, **kw):
+        return httpx.Response(200, content=pages[url].encode("utf-8"), request=httpx.Request("GET", url))
+
+    monkeypatch.setattr(v2.httpx, "get", fake_get)
+    data = json.loads(v2.pull_duas(tmp_path).read_text(encoding="utf-8"))
+    assert data["format"] == "hisnmuslim-api"
+    assert [c["title"] for c in data["chapters"]] == ["Travel"]
+    assert data["chapters"][0]["duas"][0]["TRANSLATED_TEXT"] == "tab\there"

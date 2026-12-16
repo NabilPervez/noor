@@ -44,3 +44,11 @@ def test_changed_chapter_is_reindexed(store, tmp_path):
     stats = store.ingest(read_library(lib))
     assert stats["reindexed"] == 1
     assert store.count() == 2
+
+
+def test_bm25_reads_every_chunk_in_pages(store):
+    # A big library overflowed SQLite when all chunks were read in one call.
+    total = store.count()
+    assert total > 1
+    assert store.build_bm25(page=1) == total
+    assert len(store.bm25()["ids"]) == total

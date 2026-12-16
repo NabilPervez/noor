@@ -32,6 +32,18 @@ def fold(text: str) -> str:
 SUFFIXES = ("ings", "ing", "edly", "ed", "ies", "es", "s", "ly")
 
 
+VERB_SUFFIXES = {"ings", "ing", "edly", "ed"}
+
+
+def _undouble(w: str) -> str:
+    """running -> run, stopped -> stop, travelling -> travel (British spelling meets American)."""
+    if len(w) >= 4 and w[-1] == w[-2] and w[-1] not in "aeiouslz":
+        return w[:-1]
+    if len(w) >= 6 and w.endswith("ell"):
+        return w[:-1]
+    return w
+
+
 def stem(w: str) -> str:
     """Light suffix stripping so intention/intentions and love/loving meet. Short words are left alone."""
     if len(w) <= 3 or w.endswith("ss"):
@@ -39,6 +51,8 @@ def stem(w: str) -> str:
     for suf in SUFFIXES:
         if w.endswith(suf) and len(w) - len(suf) >= 3:
             w = w[: -len(suf)] + ("y" if suf == "ies" else "")
+            if suf in VERB_SUFFIXES:
+                w = _undouble(w)
             break
     return w[:-1] if w.endswith("e") and len(w) > 3 else w
 
@@ -103,8 +117,20 @@ class Store:
     def _save_manifest(self) -> None:
         self.manifest_path.write_text(json.dumps(self.manifest, indent=0))
 
-    def build_bm25(self) -> int:
-        got = self.col.get(include=["documents", "metadatas"])
+    def _all(self, page: int = 5000) -> dict:
+        """Every chunk, read in pages: one big get() overflows SQLite's variable limit."""
+        got = {"ids": [], "documents": [], "metadatas": []}
+        offset = 0
+        while True:
+            part = self.col.get(include=["documents", "metadatas"], limit=page, offset=offset)
+            for k in got:
+                got[k].extend(part[k])
+            if len(part["ids"]) < page:
+                return got
+            offset += page
+
+    def build_bm25(self, page: int = 5000) -> int:
+        got = self._all(page)
         corpus = [tokenize(f"{m.get('book_title', '')} {m.get('chapter_title', '')} {d} {m.get('arabic', '')}")
                   for d, m in zip(got["documents"], got["metadatas"])]
         with open(self.bm25_path, "wb") as f:
