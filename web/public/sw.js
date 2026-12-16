@@ -1,6 +1,6 @@
 // Noor service worker. Caches only the app shell so the app opens instantly and installs.
 // It never caches /api: answers and passage text always come live from your PC.
-const VERSION = "noor-v2-1";
+const VERSION = "noor-v2-2";
 const SHELL = ["/", "/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png"];
 
 self.addEventListener("install", (e) => {

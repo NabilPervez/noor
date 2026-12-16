@@ -74,13 +74,25 @@ class ClaudeProvider:
                           cost(self.model, u.input_tokens, u.output_tokens, cw, cr), cr, cw)
 
 
+# Models load slowly from a hard drive (~1 min), so keep them in memory between phone questions.
+KEEP_ALIVE = "2h"
+NUM_CTX = 8192
+
+
 class OllamaProvider:
     def __init__(self, model: str, host: str = "http://localhost:11434"):
         self.model, self.host, self.name = model, host.rstrip("/"), f"ollama:{model}"
 
+    def warm(self) -> None:
+        """Load the model into memory (same num_ctx as real calls, so Ollama doesn't reload it)."""
+        httpx.post(f"{self.host}/api/chat", timeout=600, json={
+            "model": self.model, "stream": False, "keep_alive": KEEP_ALIVE,
+            "options": {"num_ctx": NUM_CTX, "num_predict": 1}, "messages": [{"role": "user", "content": "hi"}]})
+
     def generate(self, system: str, user: str, json_mode: bool = False) -> Generation:
         t0 = time.perf_counter()
-        body = {"model": self.model, "stream": False, "options": {"temperature": 0.1, "num_ctx": 8192},
+        body = {"model": self.model, "stream": False, "keep_alive": KEEP_ALIVE,
+                "options": {"temperature": 0.1, "num_ctx": NUM_CTX},
                 "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]}
         if json_mode:
             body["format"] = "json"

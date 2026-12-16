@@ -173,6 +173,14 @@ def save_note(path: Path, question: str, answer: str, citations: list[dict]) -> 
                            (_now(), question, answer, json.dumps(citations))).lastrowid
 
 
+def list_notes(path: Path, limit: int = 100) -> list[dict]:
+    """Saved answers, newest first (the phone's Saved tab)."""
+    with _db(path) as con:
+        rows = con.execute("select id, ts, question, answer, citations from notes order by id desc limit ?",
+                           (limit,)).fetchall()
+    return [{"id": i, "ts": ts, "question": q, "answer": a, "citations": json.loads(c)} for i, ts, q, a, c in rows]
+
+
 def export_notes(path: Path) -> str:
     """The notebook as Markdown, each answer followed by its numbered sources."""
     with _db(path) as con:

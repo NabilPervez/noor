@@ -20,7 +20,7 @@ class OllamaEmbedder:
         self.name, self.model, self.host = f"ollama:{model}", model, host.rstrip("/")
 
     def _embed(self, inputs: list[str]) -> list[list[float]]:
-        r = httpx.post(f"{self.host}/api/embed", json={"model": self.model, "input": inputs}, timeout=600)
+        r = httpx.post(f"{self.host}/api/embed", json={"model": self.model, "input": inputs, "keep_alive": "2h"}, timeout=600)
         r.raise_for_status()
         return r.json()["embeddings"]
 

@@ -62,3 +62,41 @@ def test_retrieval_query_joins_previous_question():
     assert retrieval_query("what about the second one?", [("What are the kinds of patience?", "...")]) \
         == "What are the kinds of patience? what about the second one?"
     assert retrieval_query("q", None) == "q"
+
+
+# --- phone app: Saved tab, Daily tab, models kept warm ------------------------------------------
+def test_notes_list_newest_first(client):
+    client.post("/api/notes", json={"question": "first", "answer": "a", "citations": []})
+    client.post("/api/notes", json={"question": "second", "answer": "b", "citations": [{"n": 1, "label": "x", "id": "y"}]})
+    notes = client.get("/api/notes").json()["notes"]
+    assert [n["question"] for n in notes] == ["second", "first"]
+    assert notes[0]["citations"][0]["id"] == "y"
+
+
+def test_daily_endpoint_is_stable_for_the_day(client):
+    d = client.get("/api/daily").json()
+    assert d["prompt"] and d["text"] and d["citation"]["id"]
+    assert client.get("/api/daily").json()["citation"]["id"] == d["citation"]["id"]
+
+
+def test_new_endpoints_need_the_access_code(client, monkeypatch):
+    monkeypatch.setenv("NOOR_ACCESS_CODE", "s3cret")
+    assert client.get("/api/notes").status_code == 401
+    assert client.get("/api/daily").status_code == 401
+    assert client.get("/api/notes", headers={"X-Noor-Code": "s3cret"}).status_code == 200
+
+
+def test_ollama_keeps_models_loaded(monkeypatch):
+    import rag.providers as P
+    sent = []
+
+    class R:
+        def raise_for_status(self): pass
+        def json(self): return {"message": {"content": "ok"}, "prompt_eval_count": 1, "eval_count": 1}
+
+    monkeypatch.setattr(P.httpx, "post", lambda url, **kw: sent.append(kw["json"]) or R())
+    p = P.OllamaProvider("qwen2.5:7b", "http://x")
+    p.warm()
+    p.generate("sys", "user")
+    assert all(b["keep_alive"] == P.KEEP_ALIVE for b in sent)
+    assert sent[0]["options"]["num_ctx"] == sent[1]["options"]["num_ctx"]   # same ctx: no reload

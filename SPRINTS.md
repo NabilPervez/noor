@@ -233,6 +233,16 @@ PC reached over Tailscale; Sunni sources, no default madhhab (show the four scho
 | 11 · Arabic + madhhab | Arabic in/out + Arabic keyword search (F6); madhhab setting (F7) | 20 Arabic evals pass; setting changes the lead answer | [~] code + tests; Arabic evals not written yet |
 | 12 · Phone PWA | PWA shell, history (F9), voice + install (F10), access code, launcher, guide | Installs on the S26 Ultra over Tailscale; full set meets every PRD target | [~] built, checked at 375/1280 px; install on the phone |
 
+**Sprint 12 notes (2026-12-16).** Restyled the phone app from the "Noor mobile app design" canvas: warm
+ink and gold, Newsreader for answers, Inter for the interface. It has Ask · History · Saved · Daily tabs, settings
+behind the gear, source cards with match badges, bottom-sheet sources (Arabic first), and a
+can't-reach-the-PC banner with Retry. New `GET /api/notes` and `GET /api/daily` endpoints.
+Speed: models load from the D: hard drive in ~1-2 min, so the API now warms the index and default model on start
+and asks Ollama to keep them loaded for 2 h (same `num_ctx`, so no reloads). First answer after a restart:
+~11 s, was ~2 min. `tailscale serve` is on: `https://desktop-3f1vuue.<tailnet>.ts.net/` answers `/api/health`.
+Left: install on the S26 Ultra, and the v2 re-index (`start-noor.bat -Setup`). Until that runs, the index
+has no tafsir or duas, and answers can name a tafsir they don't have.
+
 **Sprint 8 notes (2026-12-14).** Checked against the live dataset: Sahih Muslim 15,971 chunks, Arabic matched
 on 14,327 (90%); spot-checked hadith 100 and 2564, and the Arabic and English agree. Nawawi: 42 chunks, Arabic on 31 (the English
 splits some hadith). The dataset has no per-hadith grades for Bukhari or Muslim, so they carry

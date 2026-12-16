@@ -9,7 +9,9 @@ must send it in the X-Noor-Code header. The PWA asks for it once and remembers i
 from __future__ import annotations
 
 import os
+import threading
 import uuid
+from datetime import date
 from functools import lru_cache
 
 import httpx
@@ -24,7 +26,7 @@ from pydantic import BaseModel, Field
 from ingest.sources import citation
 from noor.config import MADHHABS, Settings, default_madhhab
 from rag.answer import Answer, ask
-from rag.features import citation_json, export_notes, record_feedback, save_note
+from rag.features import citation_json, daily, export_notes, list_notes, record_feedback, save_note
 from rag.providers import CLAUDE_ALIASES, get_provider
 
 app = FastAPI(title="Noor", version="2.0.0")
@@ -160,6 +162,38 @@ def api_save_note(body: NoteIn) -> dict:
 @app.get("/api/notes/export", response_class=PlainTextResponse)
 def api_export_notes() -> str:
     return export_notes(settings().db_path)
+
+
+@app.get("/api/notes")
+def api_list_notes() -> dict:
+    """Saved answers for the phone's Saved tab, newest first."""
+    return {"notes": list_notes(settings().db_path)}
+
+
+@app.get("/api/daily")
+def api_daily() -> dict:
+    """F18 for the phone: today's passage and reflection prompt."""
+    try:
+        h, prompt = daily(store())
+    except ValueError as e:
+        raise HTTPException(404, str(e))
+    return {"date": date.today().isoformat(), "prompt": prompt, "citation": cite_json(1, h), "text": h.text}
+
+
+@app.on_event("startup")
+def warm_up() -> None:
+    """Load the index, the embedder and the default model in the background, so the first question
+    from the phone doesn't wait a minute for models to load from the hard drive."""
+    def run():
+        try:
+            from rag.retrieve import retrieve
+            retrieve(store(), "patience", k=1)
+            p = provider(settings().model)
+            if hasattr(p, "warm"):
+                p.warm()
+        except Exception:                      # best effort; a real question reports real errors
+            pass
+    threading.Thread(target=run, daemon=True).start()
 
 
 @app.get("/api/health")
