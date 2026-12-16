@@ -68,10 +68,12 @@ def build_prompt(question: str, hits: list[Hit], history: list[tuple[str, str]] 
     return "Passages:\n\n" + "\n\n---\n\n".join(parts) + earlier + rules + f"\n\nQuestion: {question}"
 
 
-def retrieval_query(question: str, history: list[tuple[str, str]] | None) -> str:
+def retrieval_query(question: str, history: list[tuple[str, str]] | None, mode: str = "") -> str:
     """A follow-up like "what about the second one?" is searched together with the previous question."""
     q = f"{history[-1][0]} {question}" if history else question
-    return expand(q)        # F12: "sabr" also searches "patience perseverance ..."
+    # F12: "sabr" also searches "patience perseverance ...". In dua mode the filter already means "dua":
+    # expanding it adds "prayer ... calling", which pulled every dua question to "upon hearing the Athan".
+    return expand(q, skip={"dua"} if mode == "dua" else frozenset())
 
 
 def extract_citations(text: str, allowed: list[str]) -> tuple[str, list[str]]:
@@ -140,6 +142,25 @@ def _hits_by_id(store: Store, ids: list[str]) -> dict[str, Hit]:
     return {i: Hit(i, d, m, 0.0, 0.0, 0.0) for i, d, m in zip(got["ids"], got["documents"], got["metadatas"])}
 
 
+KIND_HEADINGS = [("quran", "Quran"), ("tafsir", "Tafsir (Quran commentary)"), ("hadith", "Hadith collections"),
+                 ("dua", "Duas"), ("book", "Books")]
+
+
+def library_text(store: Store) -> str:
+    """Answer to "what books do you have?": the index catalogue, grouped by kind. No model call."""
+    books = store.books()
+    if not books:
+        return "Your library is empty. Run `noor sources pull all` and `noor ingest` to fill it."
+    parts = [f"Your library has {len(books)} books and collections ({sum(b['passages'] for b in books):,} passages):"]
+    known = {k for k, _ in KIND_HEADINGS}
+    for kind, heading in KIND_HEADINGS + [("", "Other")]:
+        rows = [b for b in books if (b["kind"] == kind if kind else b["kind"] not in known)]
+        if rows:
+            parts.append(f"\n{heading}\n" + "\n".join(
+                f"• {b['title']}" + (f" — {b['author']}" if b["author"] else "") for b in rows))
+    return "\n".join(parts)
+
+
 def ask(question: str, store: Store, provider: LLMProvider, db_path: Path, *,
         k: int = 6, min_similarity: float = 0.65, use_cache: bool = True, tag: str = "",
         history: list[tuple[str, str]] | None = None, madhhab: str | None = None) -> Answer:
@@ -148,6 +169,12 @@ def ask(question: str, store: Store, provider: LLMProvider, db_path: Path, *,
         from noor.config import default_madhhab
         madhhab = default_madhhab()
     rt = route_question(question, madhhab)
+    if rt.mode == "library":
+        ans = Answer(library_text(store), False, route=rt, reason="library catalogue")
+        ans.query_id = log_query(db_path, question=question, model="catalogue", tokens_in=0, tokens_out=0,
+                                 cost_usd=0.0, latency_ms=int((time.perf_counter() - t0) * 1000), retrieval_ms=0,
+                                 chunk_ids=[], cited_ids=[], top_similarity=0.0, refused=False, tag=tag)
+        return ans
     key = cache_key(question, provider.name, store, k, min_similarity, history, rt.key())
     hit = cache_get(db_path, key) if use_cache else None
     if hit is not None:
@@ -162,7 +189,8 @@ def ask(question: str, store: Store, provider: LLMProvider, db_path: Path, *,
         ans.route = rt
         return ans
 
-    rq = retrieval_query(question, history)
+    min_similarity = rt.min_similarity(min_similarity)
+    rq = retrieval_query(question, history, rt.mode)
     hits = retrieve(store, rq, k=k, where=rt.where) if rt.where else []
     if is_weak(hits, min_similarity):        # filtered search found too little: search everything
         hits = retrieve(store, rq, k=k)

@@ -166,3 +166,79 @@ def test_no_code_set_means_open_on_localhost(client, monkeypatch):
     monkeypatch.delenv("NOOR_ACCESS_CODE", raising=False)
     d = client.post("/api/ask", json={"question": "What is patience in hardship?", "madhhab": "shafii"}).json()
     assert d["handoff"] is False and d["lang"] == "en"
+
+
+# --- finishing the v2 index: dua chapters and "what books do you have?" -----------------------
+def _dua_store(tmp_path):
+    from ingest.reader import read_library
+    from ingest.v2sources import dua_chapters
+    from rag.embed import FakeEmbedder
+    from rag.store import Store
+    from tests.conftest import SAMPLES
+    # Self-written placeholder text (never real dua translations): only the titles and shapes matter.
+    sleep = [{"TRANSLATED_TEXT": t} for t in ("Sample line one for the night.", "Sample line two, short.",
+                                               "Sample line three, also short.")]
+    data = {"format": "hisnmuslim-api", "chapters": [
+        {"id": 15, "title": "What to say upon hearing the Athan (call to prayer)", "duas": [{"TRANSLATED_TEXT":
+            "Placeholder words about asking and calling, written for this test."}]},
+        {"id": 28, "title": "What to say before sleeping", "duas": sleep},
+        {"id": 69, "title": "Invocations before eating", "duas": [{"TRANSLATED_TEXT": "A short sample sentence."}]},
+        # Like the real book, many chapters are "before ..." something, so "before" is a common word.
+        {"id": 8, "title": "What to say before ablution", "duas": [{"TRANSLATED_TEXT": "Short sample."}]},
+        {"id": 24, "title": "Invocations before the end of the prayer", "duas": [{"TRANSLATED_TEXT": "Short sample."}]},
+        {"id": 81, "title": "What to say before a gathering ends", "duas": [{"TRANSLATED_TEXT": "Short sample."}]},
+        {"id": 96, "title": "Invocation for traveling", "duas": [{"TRANSLATED_TEXT":
+            "A longer placeholder passage written for this test. It talks about a vehicle, a road, a journey "
+            "and a safe return home, with several more sample words so that it is longer than the other "
+            "test chapters, the way the real travel chapter is."}]},
+    ]}
+    s = Store(tmp_path / "data", FakeEmbedder())
+    s.ingest(list(read_library(SAMPLES)) + list(dua_chapters(data)))
+    return s
+
+
+def test_dua_question_finds_the_chapter_for_its_occasion(tmp_path):
+    from rag.retrieve import retrieve
+    from rag.router import route
+    s = _dua_store(tmp_path)
+    hits = retrieve(s, "Dua before travelling", k=4, where=route("Dua before travelling").where)
+    assert hits[0].meta["chapter_title"] == "Invocation for traveling"
+
+
+def test_ask_searches_dua_questions_without_the_dua_glossary(tmp_path):
+    # The glossary turned "dua" into "supplication prayer asking calling upon", which matched the Athan chapter.
+    from rag.answer import ask
+    from tests.conftest import FakeProvider
+    s = _dua_store(tmp_path)
+    a = ask("Dua before travelling", s, FakeProvider(), tmp_path / "noor.db", use_cache=False, min_similarity=0.0)
+    assert a.hits[0].meta["chapter_title"] == "Invocation for traveling"
+
+
+def test_library_question_lists_the_books_without_the_model(tmp_path):
+    from rag.answer import ask
+    from rag.router import route
+    from tests.conftest import FakeProvider
+    for q in ("Whats books do you have", "List all the books you have", "How many books do you have"):
+        assert route(q).mode == "library", q
+    for q in ("What books mention patience", "What does the Quran say about patience?"):
+        assert route(q).mode != "library", q
+    s, llm = _dua_store(tmp_path), FakeProvider("should not be called")
+    a = ask("What books do you have?", s, llm, tmp_path / "noor.db")
+    assert not a.refused and llm.calls == 0
+    assert "Fortress of the Muslim" in a.text and "Duas" in a.text
+    assert {b["kind"] for b in s.books()} == {"book", "dua"}
+
+
+def test_a_named_surah_searches_only_that_surah():
+    from rag.router import route
+    from rag.surahs import find_surah
+    for q, n in [("What does Jalalayn say about Surah Al-Ikhlas?", 112), ("surat yasin", 36), ("Surah Yaseen", 36),
+                 ("surah al baqarah", 2), ("tafsir of surah 112", 112), ("surah an-nur", 24), ("Surah Taha", 20)]:
+        assert find_surah(q) == n, q
+    assert find_surah("patience in the surah") == 0 and find_surah("surah 200") == 0
+    rt = route("What does Jalalayn say about Surah Al-Ikhlas?")
+    assert rt.mode == "quran" and rt.surah == 112
+    assert rt.where == {"$and": [{"kind": {"$in": ["quran", "tafsir"]}}, {"chapter_id": "112"}]}
+    assert rt.min_similarity(0.65) == 0.0
+    assert route("What is patience?").min_similarity(0.65) == 0.65
+    assert route("dua for anxiety").min_similarity(0.65) == 0.55

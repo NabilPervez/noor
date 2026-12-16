@@ -96,9 +96,9 @@ def find_terms(text: str) -> list[str]:
     return found
 
 
-def expand(question: str) -> str:
-    """Append English equivalents of any Arabic term in the question (F12)."""
-    extra = [TERMS[k][1] for k in find_terms(question)]
+def expand(question: str, skip: set[str] | frozenset = frozenset()) -> str:
+    """Append English equivalents of any Arabic term in the question (F12), except the terms in `skip`."""
+    extra = [TERMS[k][1] for k in find_terms(question) if k not in skip]
     return question if not extra else f"{question} ({'; '.join(extra)})"
 
 

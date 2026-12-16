@@ -134,9 +134,22 @@ class Store:
         corpus = [tokenize(f"{m.get('book_title', '')} {m.get('chapter_title', '')} {d} {m.get('arabic', '')}")
                   for d, m in zip(got["documents"], got["metadatas"])]
         with open(self.bm25_path, "wb") as f:
-            pickle.dump({"ids": got["ids"], "bm25": BM25(corpus) if corpus else None}, f)
+            pickle.dump({"ids": got["ids"], "bm25": BM25(corpus) if corpus else None,
+                         "books": _books(got["metadatas"]), "duas": self._dua_titles(got)}, f)
         self._bm25 = None
         return len(got["ids"])
+
+    def _dua_titles(self, got: dict) -> dict:
+        """Each dua chapter's title is its occasion ("Invocation for traveling"): keep its embedding,
+        its words and its chunk ids in order, so a dua question can be matched to the chapter."""
+        chapters: dict[str, list] = {}
+        for i, m in zip(got["ids"], got["metadatas"]):
+            if m.get("kind") == "dua" and m.get("chapter_title"):
+                chapters.setdefault(m["chapter_title"], []).append((m.get("block_start", 0), i))
+        titles = sorted(chapters)
+        vecs = self.embedder.embed_documents(titles) if titles else []
+        return {t: {"vec": v, "words": sorted(set(tokenize(t))), "ids": [i for _, i in sorted(chapters[t])]}
+                for t, v in zip(titles, vecs)}
 
     def bm25(self) -> dict:
         if self._bm25 is None:
@@ -144,7 +157,15 @@ class Store:
                 self.build_bm25()
             with open(self.bm25_path, "rb") as f:
                 self._bm25 = pickle.load(f)
+            if "duas" not in self._bm25:      # built by an older version: rebuild once
+                self._bm25 = None
+                self.build_bm25()
+                return self.bm25()
         return self._bm25
+
+    def books(self) -> list[dict]:
+        """What is in the index, one row per book or collection (for "what books do you have?")."""
+        return self.bm25()["books"]
 
     def index_version(self) -> str:
         """Changes whenever any chapter is added, changed or removed (keys the answer cache)."""
@@ -152,6 +173,16 @@ class Store:
 
     def count(self) -> int:
         return self.col.count()
+
+
+def _books(metadatas: list[dict]) -> list[dict]:
+    rows: dict[str, dict] = {}
+    for m in metadatas:
+        b = rows.setdefault(m.get("book_id", ""), {"id": m.get("book_id", ""), "title": m.get("book_title", ""),
+                                                   "author": m.get("author", ""), "kind": m.get("kind", "book"),
+                                                   "passages": 0})
+        b["passages"] += 1
+    return sorted(rows.values(), key=lambda b: (b["kind"], b["title"].lower()))
 
 
 def _safe(name: str) -> str:
